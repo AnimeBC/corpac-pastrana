@@ -5,14 +5,14 @@ Sistema de inventario para las tiendas Bitel de Pastrana:
 - **`_Android/`**: aplicación Android (Kotlin + Jetpack Compose).
 - **`backend/`**: API Node.js + PostgreSQL.
 - **`frontend_subidas/`**: panel web para subir los Excel de inventario.
-- **`docker-compose.yml`**: despliegue del backend, PostgreSQL y panel web en un VPS.
+- **`docker-compose.yml`**: alternativa de despliegue con contenedores (el VPS actual usa PM2 nativo).
 
 ## Requisitos
 
 - Node.js 22+
 - PostgreSQL 17
 - Android Studio (para compilar la app)
-- Docker + Docker Compose (solo para el VPS)
+- Nginx + PM2 + Certbot en el VPS
 
 ## Ejecutar en local
 
@@ -51,32 +51,41 @@ El celular y la PC deben estar en la misma red Wi-Fi.
 
 ## Desplegar en el VPS
 
+El VPS usa **Node 22 + PM2 + PostgreSQL + Nginx + Certbot**:
+
 ```bash
 git clone https://github.com/AnimeBC/corpac-pastrana.git
 cd corpac-pastrana
-docker compose up -d --build
 ```
 
-Luego abre los puertos:
+- API: `https://api.bitelpastrana.online`
+- Panel web: `https://bitelpastrana.online`
+- PostgreSQL escucha solo en `127.0.0.1`.
+- PM2 mantiene `inventario-api` y `inventario-web` activos.
 
-- `3000`: panel web
-- `17321`: API para la app Android
+Comandos de administración:
 
-El contenedor de PostgreSQL crea las tablas usando `backend/datos/local-completo.sql`.
+```bash
+su - debian
+pm2 status
+pm2 restart all
+pm2 logs inventario-api
+pm2 logs inventario-web
+```
 
 ## Configurar Android para el VPS
 
-Cambia en `_Android\gradle.properties`:
+En `_Android\gradle.properties`:
 
 ```properties
-API_BASE_URL=http://IP_DEL_VPS:17321
+API_BASE_URL=https://api.bitelpastrana.online
 ```
 
 Compila e instala la app de nuevo.
 
 ## Seguridad antes de producción
 
-- Cambia la contraseña de PostgreSQL en `docker-compose.yml`.
+- Cambia la contraseña de PostgreSQL en `backend/.env` y en el rol `pastrana`.
 - Cambia `API_KEY` en `backend/.env` y en `_Android/.../ApiCliente.kt` si vas a usar otra.
 - No subas archivos `.env`, fotos de `backend/subidas/` ni la llave `.jks`.
 

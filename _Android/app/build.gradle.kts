@@ -4,7 +4,7 @@ plugins {
 }
 
 val apiBaseUrl = providers.gradleProperty("API_BASE_URL")
-    .orElse("http://192.168.0.100:17321")
+    .orElse("https://api.bitelpastrana.online")
     .get()
 
 android {
@@ -34,7 +34,7 @@ android {
                 enable = false
             }
             // Para el VPS se cambia API_BASE_URL en gradle.properties
-            // o se compila con -PAPI_BASE_URL=http://IP_DEL_VPS:17321.
+            // o se compila con -PAPI_BASE_URL=https://api.bitelpastrana.online.
             buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
         }
     }
