@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+<html lang="es-PE">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#101011">
+  <meta name="description" content="Política de Privacidad de Inventario MiBitel PSTR, aplicación de inventario de Pastrana S.A.C.">
+  <title>Política de Privacidad · Inventario MiBitel PSTR</title>
+  <link rel="icon" type="image/png" href="logo_pastrana.png">
+  <link rel="preconnect" href="https://unpkg.com">
+  <style>
+    :root {
+      --fondo: #101011;
+      --fondo-2: #171719;
+      --superficie: #1c1c1e;
+      --superficie-2: #242427;
+      --plata: #c7c9cc;
+      --plata-clara: #e7e8ea;
+      --texto: #f5f5f3;
+      --texto-suave: #b8b8be;
+      --linea: #353539;
+      --linea-suave: rgba(199, 201, 204, 0.16);
+      --rojo: #ffb4ab;
+      --radio: 22px;
+      --sombra: 0 18px 60px rgba(0, 0, 0, 0.35);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 15% 0%, rgba(199, 201, 204, 0.10), transparent 34rem),
+        radial-gradient(circle at 90% 12%, rgba(255, 255, 255, 0.06), transparent 28rem),
+        var(--fondo);
+      color: var(--texto);
+      font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      font-size: 16px;
+      line-height: 1.7;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    a {
+      color: var(--plata-clara);
+      text-decoration-thickness: 1px;
+      text-underline-offset: 3px;
+    }
+
+    a:hover {
+      color: #ffffff;
+    }
+
+    .contenedor {
+      width: min(1080px, calc(100% - 36px));
+      margin-inline: auto;
+    }
+
+    /* Cabecera */
+    .hero {
+      position: relative;
+      padding: 44px 0 34px;
+      border-bottom: 1px solid var(--linea-suave);
+      overflow: hidden;
+    }
+
+    .hero::after {
+      content: "";
+      position: absolute;
+      inset: -40% -20% auto auto;
+      width: 460px;
+      height: 460px;
+      border: 1px solid rgba(199, 201, 204, 0.10);
+      border-radius: 50%;
+      pointer-events: none;
+    }
+
+    .marca {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .logo-caja {
+      width: 64px;
+      height: 64px;
+      flex: 0 0 64px;
+      display: grid;
+      place-items: center;
+      border-radius: 18px;
+      background: linear-gradient(145deg, #f2f2f0, #c8cace);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+      border: 1px solid rgba(255, 255, 255, 0.55);
+    }
+
+    .logo-caja img {
+      width: 48px;
+      height: auto;
+      display: block;
+    }
+
+    .marca-texto {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.25;
+    }
+
+    .marca-texto span {
+      color: var(--plata);
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+
+    .marca-texto strong {
+      color: var(--texto);
+      font-size: clamp(1rem, 2.4vw, 1.28rem);
+      font-weight: 720;
+      letter-spacing: -0.02em;
+    }
+
+    .etiqueta-privacidad {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 28px;
+      padding: 7px 12px;
+      border: 1px solid var(--linea);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.035);
+      color: var(--plata);
+      font-size: 0.76rem;
+      font-weight: 650;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      position: relative;
+      z-index: 1;
+    }
+
+    .etiqueta-privacidad ion-icon {
+      color: var(--plata-clara);
+      font-size: 1rem;
+    }
+
+    h1 {
+      max-width: 760px;
+      margin: 18px 0 10px;
+      color: #ffffff;
+      font-size: clamp(2.05rem, 6vw, 4.2rem);
+      line-height: 1.04;
+      letter-spacing: -0.055em;
+      position: relative;
+      z-index: 1;
+    }
+
+    .bajada {
+      max-width: 730px;
+      margin: 0;
+      color: var(--texto-suave);
+      font-size: clamp(1rem, 2vw, 1.12rem);
+      position: relative;
+      z-index: 1;
+    }
+
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 18px;
+      margin-top: 22px;
+      color: var(--plata);
+      font-size: 0.78rem;
+      position: relative;
+      z-index: 1;
+    }
+
+    .meta span {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .meta ion-icon {
+      font-size: 0.95rem;
+    }
+
+    /* Resumen */
+    .resumen {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin: 26px 0 8px;
+    }
+
+    .resumen article {
+      min-height: 132px;
+      padding: 18px;
+      border: 1px solid var(--linea-suave);
+      border-radius: 18px;
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.018));
+    }
+
+    .resumen ion-icon {
+      color: var(--plata-clara);
+      font-size: 1.45rem;
+      margin-bottom: 10px;
+    }
+
+    .resumen h2 {
+      margin: 0 0 4px;
+      color: var(--texto);
+      font-size: 0.95rem;
+      letter-spacing: -0.01em;
+    }
+
+    .resumen p {
+      margin: 0;
+      color: var(--texto-suave);
+      font-size: 0.83rem;
+      line-height: 1.55;
+    }
+
+    /* Contenido */
+    main {
+      padding: 28px 0 18px;
+    }
+
+    .documento {
+      display: grid;
+      gap: 14px;
+    }
+
+    .bloque {
+      padding: clamp(20px, 3.9vw, 34px);
+      border: 1px solid var(--linea-suave);
+      border-radius: var(--radio);
+      background: linear-gradient(150deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.015) 55%, rgba(255, 255, 255, 0.025));
+      box-shadow: 0 1px 0 rgba(255, 255, 255, 0.035) inset;
+    }
+
+    .titulo-bloque {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .icono-bloque {
+      width: 38px;
+      height: 38px;
+      flex: 0 0 38px;
+      display: grid;
+      place-items: center;
+      border-radius: 12px;
+      color: var(--plata-clara);
+      background: rgba(199, 201, 204, 0.10);
+      border: 1px solid rgba(199, 201, 204, 0.16);
+    }
+
+    .icono-bloque ion-icon {
+      font-size: 1.08rem;
+    }
+
+    h2 {
+      margin: 0;
+      color: var(--texto);
+      font-size: clamp(1.08rem, 2.3vw, 1.32rem);
+      line-height: 1.25;
+      letter-spacing: -0.025em;
+    }
+
+    h3 {
+      margin: 18px 0 7px;
+      color: var(--plata-clara);
+      font-size: 0.9rem;
+      letter-spacing: 0.01em;
+    }
+
+    p {
+      margin: 0 0 11px;
+      color: var(--texto-suave);
+    }
+
+    p:last-child {
+      margin-bottom: 0;
+    }
+
+    ul {
+      margin: 8px 0 0;
+      padding: 0;
+      list-style: none;
+      display: grid;
+      gap: 8px;
+    }
+
+    li {
+      position: relative;
+      padding-left: 22px;
+      color: var(--texto-suave);
+    }
+
+    li::before {
+      content: "";
+      position: absolute;
+      left: 2px;
+      top: 0.72em;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--plata);
+      box-shadow: 0 0 0 4px rgba(199, 201, 204, 0.08);
+    }
+
+    .aviso {
+      display: flex;
+      gap: 12px;
+      padding: 15px 16px;
+      margin: 14px 0;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 180, 171, 0.24);
+      background: rgba(255, 180, 171, 0.07);
+      color: #ffd9d4;
+      font-size: 0.88rem;
+    }
+
+    .aviso ion-icon {
+      flex: 0 0 auto;
+      margin-top: 2px;
+      font-size: 1.1rem;
+    }
+
+    .tabla-envoltura {
+      margin-top: 14px;
+      overflow-x: auto;
+      border: 1px solid var(--linea);
+      border-radius: 16px;
+      background: rgba(0, 0, 0, 0.12);
+    }
+
+    table {
+      width: 100%;
+      min-width: 600px;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+    }
+
+    th,
+    td {
+      padding: 12px 14px;
+      text-align: left;
+      vertical-align: top;
+      border-bottom: 1px solid var(--linea-suave);
+    }
+
+    th {
+      color: var(--plata-clara);
+      font-size: 0.72rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      background: rgba(255, 255, 255, 0.035);
+    }
+
+    td {
+      color: var(--texto-suave);
+    }
+
+    tr:last-child td {
+      border-bottom: 0;
+    }
+
+    .contacto {
+      margin-top: 10px;
+      padding: 16px;
+      border: 1px dashed rgba(199, 201, 204, 0.25);
+      border-radius: 15px;
+      color: var(--texto-suave);
+      background: rgba(255, 255, 255, 0.025);
+    }
+
+    .contacto strong {
+      color: var(--texto);
+    }
+
+    .pie {
+      padding: 24px 0 38px;
+      color: #8e8e95;
+      font-size: 0.78rem;
+      border-top: 1px solid var(--linea-suave);
+      margin-top: 16px;
+    }
+
+    .pie-interno {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .pie ion-icon {
+      vertical-align: -2px;
+    }
+
+    .volver {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--plata);
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    @media (max-width: 760px) {
+      .contenedor {
+        width: min(100% - 24px, 1080px);
+      }
+
+      .hero {
+        padding: 30px 0 26px;
+      }
+
+      .logo-caja {
+        width: 56px;
+        height: 56px;
+        flex-basis: 56px;
+        border-radius: 16px;
+      }
+
+      .logo-caja img {
+        width: 42px;
+      }
+
+      .resumen {
+        grid-template-columns: 1fr;
+      }
+
+      .resumen article {
+        min-height: auto;
+      }
+
+      .bloque {
+        border-radius: 18px;
+      }
+
+      .titulo-bloque {
+        gap: 10px;
+      }
+
+      h1 {
+        margin-top: 16px;
+      }
+    }
+
+    @media (max-width: 440px) {
+      body {
+        font-size: 15px;
+      }
+
+      .etiqueta-privacidad {
+        margin-top: 22px;
+      }
+
+      .meta {
+        flex-direction: column;
+        gap: 5px;
+      }
+
+      .pie-interno {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html {
+        scroll-behavior: auto;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="contenedor">
+      <div class="marca">
+        <div class="logo-caja">
+          <img src="logo_pastrana.png" alt="Logo de Pastrana">
+        </div>
+        <div class="marca-texto">
+          <span>Pastrana S.A.C.</span>
+          <strong>Inventario MiBitel PSTR</strong>
+        </div>
+      </div>
+
+      <div class="etiqueta-privacidad">
+        <ion-icon name="shield-checkmark-outline"></ion-icon>
+        Privacidad y datos
+      </div>
+
+      <h1>Política de Privacidad</h1>
+      <p class="bajada">
+        Cómo tratamos la información de inventario, las fotos y los códigos que se
+        usan en la aplicación.
+      </p>
+
+      <div class="meta">
+        <span><ion-icon name="calendar-outline"></ion-icon> Última actualización: 8 de noviembre de 2026</span>
+        <span><ion-icon name="phone-portrait-outline"></ion-icon> App Android: pe.pastrana.inventario</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="contenedor">
+    <section class="resumen" aria-label="Resumen de privacidad">
+      <article>
+        <ion-icon name="archive-outline"></ion-icon>
+        <h2>Datos de inventario</h2>
+        <p>Productos, códigos, stock, precios, tienda y campos cargados desde Excel.</p>
+      </article>
+      <article>
+        <ion-icon name="camera-outline"></ion-icon>
+        <h2>Cámara y fotos</h2>
+        <p>La cámara se usa para escanear códigos y tomar fotos de productos.</p>
+      </article>
+      <article>
+        <ion-icon name="people-outline"></ion-icon>
+        <h2>Cuentas internas</h2>
+        <p>El administrador crea usuarios para cada tienda. No hay registro público.</p>
+      </article>
+    </section>
+  </div>
+
+  <main class="contenedor">
+    <div class="documento">
+      <section class="bloque">
+        <div class="titulo-bloque">
+          <div class="icono-bloque"><ion-icon name="business-outline"></ion-icon></div>
+          <h2>1. Responsable del tratamiento</h2>
+        </div>
+        <p>
+          La aplicación <strong>Inventario MiBitel PSTR</strong> es operada por
+          <strong>Pastrana S.A.C.</strong>, en Perú, para la gestión interna del inventario
+          de sus tiendas.
+        </p>
+        <p>
+          Esta política aplica a la aplicación Android identificada con el paquete
+          <strong>pe.pastrana.inventario</strong> y a la información que se registra a través
+          de ella.
+        </p>
+      </section>
+
+      <section class="bloque">
+        <div class="titulo-bloque">
+          <div class="icono-bloque"><ion-icon name="server-outline"></ion-icon></div>
+          <h2>2. Información que se registra</h2>
+        </div>
+        <p>
+          La app usa cuentas internas creadas por el administrador para el personal
+          autorizado. No existe registro público de usuarios ni se solicita información
+          personal a clientes.
+        </p>
+        <p>
+          Registra la información necesaria para el inventario y el acceso:
+        </p>
+
+        <div class="tabla-envoltura">
+          <table>
+            <thead>
+              <tr>
+                <th>Tipo de información</th>
+                <th>Ejemplos</th>
+                <th>Para qué se usa</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Datos de acceso</td>
+                <td>Nombre, correo electrónico, rol y tienda asignada. La contraseña se guarda encriptada.</td>
+                <td>Identificar al usuario, controlar su tienda y permitir el inicio de sesión.</td>
+              </tr>
+              <tr>
+                <td>Productos e inventario</td>
+                <td>Nombre, código, IMEI, código de barras, stock, precios, estado, ciudad o tienda.</td>
+                <td>Registrar, buscar, contar y comparar el inventario.</td>
+              </tr>
+              <tr>
+                <td>Campos del Excel</td>
+                <td>Marca, moneda, multiprecio, medidas y demás columnas del archivo.</td>
+                <td>Mostrar y editar las características del producto.</td>
+              </tr>
+              <tr>
+                <td>Escaneos</td>
+                <td>Código leído, formato, fecha, producto asociado y resultado del conteo.</td>
+                <td>Evitar duplicados y generar el resumen del conteo.</td>
+              </tr>
+              <tr>
+                <td>Fotos</td>
+                <td>Imágenes de productos o cajas tomadas desde la app.</td>
+                <td>Evidencia y apoyo visual del inventario.</td>
+              </tr>
+              <tr>
+                <td>Archivos Excel</td>
+                <td>Archivo seleccionado por el usuario para importar productos.</td>
+                <td>Leer y cargar el inventario.</td>
+              </tr>
+              <tr>
+                <td>Registros técnicos</td>
+                <td>Fecha, solicitudes al servidor y datos básicos de conexión.</td>
+                <td>Seguridad, diagnóstico y funcionamiento del servicio.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Datos que no se solicitan</h3>
+        <ul>
+          <li>Ubicación GPS.</li>
+          <li>Contactos del teléfono.</li>
+          <li>Mensajes o llamadas.</li>
+          <li>Datos de salud o financieros.</li>
+          <li>Datos de niños.</li>
+        </ul>
+        <p>
+          El correo y el nombre del personal autorizado sí se usan para crear su cuenta
+          interna y controlar el acceso a la tienda que tenga asignada.
+        </p>
+      </section>
+
+      <section class="bloque">
+        <div class="titulo-bloque">
+          <div class="icono-bloque"><ion-icon name="key-outline"></ion-icon></div>
+          <h2>3. Permisos de la app</h2>
+        </div>
+        <ul>
+          <li>
+            <strong>Cámara:</strong> se usa únicamente cuando abres el escáner o la pantalla
+            para tomar fotos. No se activa en segundo plano.
+          </li>
+          <li>
+            <strong>Internet:</strong> se usa para enviar y consultar la información del
+            inventario en el servidor de Pastrana.
+          </li>
+        </ul>
+        <p>
+          Puedes quitar estos permisos desde los ajustes de Android, aunque algunas
+          funciones de escaneo o carga dejarán de funcionar.
+        </p>
+      </section>
+
+      <section class="bloque">
+        <div class="titulo-bloque">
+          <div class="icono-bloque"><ion-icon name="git-compare-outline"></ion-icon></div>
+          <h2>4. Cómo se usa la información</h2>
+        </div>
+        <ul>
+          <li>Verificar la identidad y el rol de cada usuario.</li>
+          <li>Limitar el inventario de cada tienda a sus usuarios autorizados.</li>
+          <li>Organizar productos por tienda, ciudad y categoría.</li>
+          <li>Comparar lo escaneado con el stock registrado.</li>
+          <li>Detectar faltantes, sobrantes o códigos no registrados.</li>
+          <li>Permitir la edición, consulta y eliminación de productos.</li>
+          <li>Mantener el historial de fotos y los resúmenes de conteo.</li>
+          <li>Proteger el acceso al inventario y solucionar errores técnicos.</li>
+        </ul>
+      </section>
+
+      <section class="bloque">
+        <div class="titulo-bloque">
+          <div class="icono-bloque"><ion-icon name="people-outline"></ion-icon></div>
+          <h2>5. Con quién se comparte</h2>
+        </div>
+        <p>
+          No vendemos, alquilamos ni publicamos datos del inventario. La información
+          puede ser tratada por:
+        </p>
+        <ul>
+          <li>
+            <strong>Personal autorizado de Pastrana:</strong> para administrar el
+            inventario y las tiendas.
+          </li>
+          <li>
+            <strong>Proveedores tecnológicos:</strong> servicios necesarios para alojar
+            el servidor o mantener la app, bajo obligaciones de confidencialidad.
+          </li>
+          <li>
+            <strong>Google ML Kit:</strong> la lectura de códigos de barras se realiza en
+            el dispositivo mediante esta herramienta de Google. Google puede tratar
+            datos técnicos conforme a su propia
+            <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">política de privacidad</a>.
+          </li>
+          <li>
+            <strong>Autoridades:</strong> cuando exista una obligación legal válida.
+          </li>
+        </ul>
+      </section>
+
+      <section class="bloque">
+        <div class="titulo-bloque">
+          <div class="icono-bloque"><ion-icon name="lock-closed-outline"></ion-icon></div>
+          <h2>6. Almacenamiento y seguridad</h2>
+        </div>
+        <p>
+          La información se guarda en el servidor de Pastrana y, para las fotos, también
+          puede quedar una copia en el almacenamiento de la app en el teléfono.
+        </p>
+        <p>
+          El acceso al servidor está restringido a la red y a las credenciales
+          configuradas por Pastrana. Las contraseñas se almacenan mediante hash y las
+          sesiones tienen vencimiento. Aplicamos medidas razonables de control de acceso,
+          pero ningún sistema es completamente infalible.
+        </p>
+        <div class="aviso">
+          <ion-icon name="information-circle-outline"></ion-icon>
+          <span>
+            No se deben escanear ni fotografiar documentos personales, tarjetas bancarias
+            o información ajena al inventario.
+          </span>
+        </div>
+      </section>
+
+      <section class="bloque">
+        <div class="titulo-bloque">
+          <div class="icono-bloque"><ion-icon name="time-outline"></ion-icon></div>
+          <h2>7. Conservación de los datos</h2>
+        </div>
+        <p>
+          Los datos se conservan mientras sean necesarios para la operación del
+          inventario y el cumplimiento de obligaciones de Pastrana. Cuando dejen de ser
+          necesarios, podrán eliminarse o anonimizarse.
+        </p>
+        <p>
+          Las fotos locales pueden eliminarse al borrar los datos de la app o al
+          solicitar su eliminación al administrador.
+        </p>
+      </section>
+
+      <section class="bloque">
+        <div class="titulo-bloque">
+          <div class="icono-bloque"><ion-icon name="checkmark-done-outline"></ion-icon></div>
+          <h2>8. Tus derechos</h2>
+        </div>
+        <p>
+          Puedes solicitar acceso, corrección, actualización o eliminación de la
+          información asociada a tu cuenta y a tu actividad en la app. También puedes
+          oponerte a determinados tratamientos.
+        </p>
+        <p>
+          Para ejercer estos derechos, utiliza el correo de contacto publicado en la
+          sección <strong>Información del desarrollador</strong> de la ficha de
+          <strong>Inventario MiBitel PSTR</strong> en Google Play.
+        </p>
+      </section>
+
+      <section class="bloque">
+        <div class="titulo-bloque">
+          <div class="icono-bloque"><ion-icon name="happy-outline"></ion-icon></div>
+          <h2>9. Menores de edad</h2>
+        </div>
+        <p>
+          La app es una herramienta interna de trabajo y no está dirigida a niños ni a
+          menores de 14 años. No se solicitan ni se recopilan datos de menores de forma
+          consciente.
+        </p>
+      </section>
+
+      <section class="bloque">
+        <div class="titulo-bloque">
+          <div class="icono-bloque"><ion-icon name="refresh-outline"></ion-icon></div>
+          <h2>10. Cambios a esta política</h2>
+        </div>
+        <p>
+          Podemos actualizar esta política para reflejar cambios en la app o en la
+          normativa. La fecha de la última actualización aparece al inicio de esta página.
+          Si el cambio es importante, se comunicará por los canales internos de Pastrana.
+        </p>
+      </section>
+
+      <section class="bloque">
+        <div class="titulo-bloque">
+          <div class="icono-bloque"><ion-icon name="mail-outline"></ion-icon></div>
+          <h2>11. Contacto</h2>
+        </div>
+        <p>
+          Responsable: <strong>Pastrana S.A.C.</strong> — Perú.
+        </p>
+        <div class="contacto">
+          <strong>¿Consultas sobre privacidad?</strong><br>
+          Usa el correo de contacto que aparece en la ficha de Google Play de
+          <strong>Inventario MiBitel PSTR</strong>, en la sección Información del desarrollador.
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="pie">
+    <div class="contenedor pie-interno">
+      <span>© 2026 Pastrana S.A.C. · Inventario MiBitel PSTR</span>
+      <a class="volver" href="#">
+        <ion-icon name="arrow-up-outline"></ion-icon>
+        Volver arriba
+      </a>
+    </div>
+  </footer>
+
+  <script type="module" src="https://unpkg.com/ionicons@7.4.0/dist/ionicons/ionicons.esm.js"></script>
+  <script nomodule src="https://unpkg.com/ionicons@7.4.0/dist/ionicons/ionicons.js"></script>
+</body>
+</html>

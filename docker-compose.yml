@@ -1,0 +1,44 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: inventario_pastrana
+      POSTGRES_USER: pastrana
+      POSTGRES_PASSWORD: "123456"
+    volumes:
+      - inventario_db:/var/lib/postgresql/data
+      - ./backend/datos/local-completo.sql:/docker-entrypoint-initdb.d/01-inventario.sql:ro
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      PORT: 17321
+      HOST: 0.0.0.0
+      CORS_ORIGIN: "*"
+      API_KEY: PASTRANA-2026
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: inventario_pastrana
+      DB_USER: pastrana
+      DB_PASSWORD: "123456"
+    depends_on:
+      - db
+    ports:
+      - "17321:17321"
+
+  frontend:
+    build: ./frontend_subidas
+    restart: unless-stopped
+    environment:
+      BACKEND_URL: http://backend:17321
+      BACKEND_API_KEY: PASTRANA-2026
+      COOKIE_SECURE: "false"
+    depends_on:
+      - backend
+    ports:
+      - "3000:3000"
+
+volumes:
+  inventario_db:

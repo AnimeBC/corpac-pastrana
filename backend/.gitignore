@@ -1,0 +1,6 @@
+node_modules/
+.env
+datos/crear_rol.sql
+subidas/fotos/*
+subidas/excel/*
+*.log

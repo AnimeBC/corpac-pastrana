@@ -1,0 +1,75 @@
+# ============================================================
+# INVENTARIO PASTRANA - LOCAL Y VPS
+# ============================================================
+
+# ------------------------------------------------------------
+# 1. LOCAL EN TU PC
+# ------------------------------------------------------------
+# Backend:
+cd C:\Users\anime\Documents\03_inventario\backend
+node servidor.js
+
+# Web en otra terminal:
+cd C:\Users\anime\Documents\03_inventario\frontend_subidas
+npm run dev
+
+# Web local:
+http://127.0.0.1:3000
+
+# Android local:
+# _Android\gradle.properties
+# API_BASE_URL=http://192.168.0.100:17321
+# PC y celular en la misma red Wi-Fi.
+#
+# Si usas USB y quieres 127.0.0.1:
+# adb reverse tcp:17321 tcp:17321
+
+# ------------------------------------------------------------
+# 2. VPS (HTTP, SIN HTTPS POR AHORA)
+# ------------------------------------------------------------
+# Instalar Docker + Docker Compose en el VPS.
+# Subir el proyecto a GitHub y clonarlo en el VPS:
+git clone URL_DE_TU_REPO
+cd 03_inventario
+
+# Levantar todo (PostgreSQL + backend + web):
+docker compose up -d --build
+
+# Abrir puertos del firewall:
+#   3000  -> web
+#   17321 -> API Android
+#
+# Web VPS:
+http://IP_DEL_VPS:3000
+#
+# API VPS:
+http://IP_DEL_VPS:17321
+
+# ------------------------------------------------------------
+# 3. ANDROID CONTRA EL VPS
+# ------------------------------------------------------------
+# Cambiar en _Android\gradle.properties:
+# API_BASE_URL=http://IP_DEL_VPS:17321
+#
+# Luego compilar/instalar la app.
+# El AndroidManifest ya permite HTTP para el VPS.
+
+# ------------------------------------------------------------
+# 4. FRONTEND CONTRA EL VPS
+# ------------------------------------------------------------
+# En el compose ya queda:
+# BACKEND_URL=http://backend:17321
+# COOKIE_SECURE=false
+#
+# Si algún día pones HTTPS:
+# COOKIE_SECURE=true
+# BACKEND_URL=https://tu-dominio
+
+# ------------------------------------------------------------
+# 5. BASE DE DATOS
+# ------------------------------------------------------------
+# El compose crea la base y ejecuta:
+# backend/datos/local-completo.sql
+#
+# Usuarios de prueba:
+# prueba@gmail.com / 123456

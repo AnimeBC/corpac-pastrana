@@ -1,0 +1,55 @@
+# ============================================================
+# Inventario Pastrana - archivos que NO se suben a GitHub
+# ============================================================
+
+# ---------- Variables de entorno / secretos ----------
+.env
+.env.local
+.env.*.local
+**/.env
+**/.env.local
+**/.env.*.local
+!**/.env.example
+
+# Llaves de firma Android
+*.jks
+*.keystore
+
+# ---------- Node / Next.js ----------
+node_modules/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ---------- Backend ----------
+backend/subidas/
+backend/logs/
+backend/*.log
+# Archivos antiguos de Northflank con credenciales: se quedan solo en local
+backend/datos/comandos-northflank-pgadmin.txt
+backend/datos/northflank-completo.sql
+
+# ---------- Android ----------
+_Android/.gradle/
+_Android/.idea/
+_Android/build/
+_Android/app/build/
+_Android/app/release/
+_Android/local.properties
+_Android/captures/
+_Android/.externalNativeBuild/
+_Android/.cxx/
+_Android/gradle/gradle-daemon-jvm.properties
+*.apk
+*.aab
+
+# ---------- Archivos personales / temporales ----------
+cv/
+.DS_Store
+Thumbs.db
+*.log

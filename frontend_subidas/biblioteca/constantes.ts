@@ -1,0 +1,12 @@
+export const TIENDAS = [
+  "BITEL ASCENSIÓN",
+  "BITEL LIRCAY",
+  "BITEL MANCHEGO",
+  "BITEL VIRREY",
+  "CLARO LIRCAY",
+  "CLARO MANCHEGO",
+  "CLARO PAUCARÁ",
+  "CLARO VIRREY TOLEDO",
+] as const;
+
+export const TAMANO_MAXIMO_EXCEL = 20 * 1024 * 1024;
