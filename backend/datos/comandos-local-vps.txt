@@ -25,34 +25,30 @@ http://127.0.0.1:3000
 # adb reverse tcp:17321 tcp:17321
 
 # ------------------------------------------------------------
-# 2. VPS (HTTP, SIN HTTPS POR AHORA)
+# 2. VPS (HTTPS)
 # ------------------------------------------------------------
-# Instalar Docker + Docker Compose en el VPS.
+# El VPS es 139.99.42.82 y los dominios ya apuntan a él.
 # Subir el proyecto a GitHub y clonarlo en el VPS:
-git clone URL_DE_TU_REPO
-cd 03_inventario
+git clone https://github.com/AnimeBC/corpac-pastrana.git
+cd corpac-pastrana
 
 # Levantar todo (PostgreSQL + backend + web):
 docker compose up -d --build
 
-# Abrir puertos del firewall:
-#   3000  -> web
-#   17321 -> API Android
-#
 # Web VPS:
-http://IP_DEL_VPS:3000
+https://bitelpastrana.online
 #
 # API VPS:
-http://IP_DEL_VPS:17321
+https://api.bitelpastrana.online
 
 # ------------------------------------------------------------
 # 3. ANDROID CONTRA EL VPS
 # ------------------------------------------------------------
-# Cambiar en _Android\gradle.properties:
-# API_BASE_URL=http://IP_DEL_VPS:17321
+# En _Android\gradle.properties:
+# API_BASE_URL=https://api.bitelpastrana.online
 #
 # Luego compilar/instalar la app.
-# El AndroidManifest ya permite HTTP para el VPS.
+# El dominio apunta a la IP 139.99.42.82 y usa HTTPS.
 
 # ------------------------------------------------------------
 # 4. FRONTEND CONTRA EL VPS

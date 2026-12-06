@@ -18,15 +18,15 @@ android {
         applicationId = "pe.pastrana.inventario"
         minSdk = 24
         targetSdk = 36
-        versionCode = 6
-        versionName = "1.3.1"
+        versionCode = 7
+        versionName = "1.4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
         debug {
-            // Desarrollo local: PC y celular en la misma red Wi-Fi.
+            // URL configurable desde _Android/gradle.properties.
             buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
         }
         release {

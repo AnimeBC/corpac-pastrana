@@ -146,6 +146,34 @@ CREATE INDEX IF NOT EXISTS importaciones_hash_idx
 CREATE INDEX IF NOT EXISTS importaciones_archivo_idx
   ON importaciones (LOWER(archivo));
 
+CREATE TABLE IF NOT EXISTS importacion_productos (
+  id UUID PRIMARY KEY,
+  importacion_id UUID NOT NULL REFERENCES importaciones(id) ON DELETE CASCADE,
+  producto_id UUID REFERENCES productos(id) ON DELETE SET NULL,
+  producto TEXT NOT NULL,
+  codigo TEXT NOT NULL,
+  cantidad INTEGER NOT NULL DEFAULT 0,
+  estado TEXT NOT NULL DEFAULT '',
+  categoria TEXT NOT NULL DEFAULT 'Otros',
+  categoria_excel TEXT,
+  tipo TEXT NOT NULL DEFAULT 'producto',
+  marca TEXT,
+  precio_compra TEXT,
+  precio_venta TEXT,
+  stock_minimo TEXT,
+  detalle TEXT,
+  almacen TEXT,
+  atributos JSONB NOT NULL DEFAULT '{}'::jsonb,
+  imeis TEXT,
+  creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS importacion_productos_importacion_idx
+  ON importacion_productos (importacion_id);
+
+CREATE INDEX IF NOT EXISTS importacion_productos_codigo_idx
+  ON importacion_productos (LOWER(codigo));
+
 CREATE TABLE IF NOT EXISTS usuarios (
   id UUID PRIMARY KEY,
   email TEXT NOT NULL,
@@ -286,6 +314,7 @@ ALTER TABLE public.campos OWNER TO pastrana;
 ALTER TABLE public.codigos OWNER TO pastrana;
 ALTER TABLE public.escaneos OWNER TO pastrana;
 ALTER TABLE public.fotos OWNER TO pastrana;
+ALTER TABLE public.importacion_productos OWNER TO pastrana;
 ALTER TABLE public.importaciones OWNER TO pastrana;
 ALTER TABLE public.productos OWNER TO pastrana;
 ALTER TABLE public.sesiones_escaneo OWNER TO pastrana;

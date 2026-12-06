@@ -14,6 +14,7 @@ import fotos from './rutas/fotos.js';
 import escaneos from './rutas/escaneos.js';
 import campos from './rutas/campos.js';
 import reportes from './rutas/reportes.js';
+import admin from './rutas/admin.js';
 
 const app = express();
 const puerto = Number(process.env.PORT) || 17321;
@@ -58,6 +59,7 @@ app.use('/api/fotos', fotos);
 app.use('/api/escaneos', escaneos);
 app.use('/api/usuarios', usuarios);
 app.use('/api/reportes', reportes);
+app.use('/api/admin', admin);
 
 app.use((_req, res) => {
   res.status(404).json({ error: 'Ruta no encontrada.' });

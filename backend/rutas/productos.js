@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync, unlinkSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   consultar,
   transaccion,
@@ -9,8 +10,13 @@ import {
   columnasCampo,
   columnasProducto,
 } from '../datos/columnas.js';
-import { subidaExcel } from '../utilidades/archivos.js';
+import { subidaExcel, carpetaSubidas } from '../utilidades/archivos.js';
 import { leerProductosExcel } from '../utilidades/excel.js';
+import {
+  crearReporteOriginal,
+  enviarWorkbook,
+  expandirFilasExcel,
+} from '../utilidades/excelInforme.js';
 import {
   guardarCodigoDeProducto,
   modoDeCodigo,
@@ -198,6 +204,9 @@ router.get('/', async (req, res, next) => {
     const categoria = normalizar(req.query.categoria);
     const buscar = normalizar(req.query.buscar);
     const ciudad = texto(req.query.ciudad);
+    const importacionId = texto(req.query.importacionId);
+    const soloNuevos = normalizar(req.query.nuevos) === '1' ||
+      normalizar(req.query.soloNuevos) === '1';
     const stock = normalizar(req.query.stock);
     const orden = normalizar(req.query.orden);
     const limite = Math.min(Math.max(Number(req.query.limite) || 0, 0), 500);
@@ -222,6 +231,21 @@ router.get('/', async (req, res, next) => {
         valores.push(ciudad);
         condiciones.push(`LOWER(ciudad) = LOWER($${valores.length})`);
       }
+    }
+
+    if (importacionId && esAdmin(req)) {
+      valores.push(importacionId);
+      condiciones.push(`importacion_id = $${valores.length}`);
+    }
+
+    if (soloNuevos) {
+      condiciones.push(
+        `EXISTS (
+           SELECT 1 FROM escaneos e
+           WHERE e.producto_id = productos.id
+             AND e.encontrado = TRUE
+         )`,
+      );
     }
 
     if (stock === 'con') {
@@ -336,7 +360,54 @@ router.delete('/importaciones/:id', soloAdmin, async (req, res, next) => {
     }
 
     const resultado = await transaccion(async (cliente) => {
-      const productos = await cliente.query(
+      const { rows: productos } = await cliente.query(
+        'SELECT id, codigo FROM productos WHERE importacion_id = $1',
+        [req.params.id],
+      );
+      const ids = [...new Set(productos.map((item) => item.id))];
+      const { rows: codigosGuardados } = await cliente.query(
+        'SELECT codigo, producto_id FROM codigos WHERE producto_id = ANY($1::uuid[])',
+        [ids],
+      );
+      const codigos = [...new Set([
+        ...productos.map((item) => item.codigo),
+        ...codigosGuardados.map((item) => item.codigo),
+      ].map((codigo) => String(codigo || '').trim().toLowerCase()).filter(Boolean))];
+
+      const { rows: fotos } = await cliente.query(
+        `SELECT id, archivo FROM fotos
+         WHERE producto_id = ANY($1::uuid[])
+            OR LOWER(codigo) = ANY($2::text[])
+            OR EXISTS (
+              SELECT 1
+              FROM jsonb_array_elements_text(codigos) AS c(value)
+              WHERE LOWER(c.value) = ANY($2::text[])
+            )`,
+        [ids, codigos],
+      );
+
+      const fotosIds = [...new Set(fotos.map((item) => item.id))];
+
+      await cliente.query(
+        `DELETE FROM escaneos
+         WHERE producto_id = ANY($1::uuid[])
+            OR LOWER(codigo) = ANY($2::text[])
+            OR EXISTS (
+              SELECT 1
+              FROM jsonb_array_elements_text(escaneos.codigos) AS c(value)
+              WHERE LOWER(c.value) = ANY($2::text[])
+            )`,
+        [ids, codigos],
+      );
+
+      if (fotosIds.length > 0) {
+        await cliente.query(
+          'DELETE FROM fotos WHERE id = ANY($1::uuid[])',
+          [fotosIds],
+        );
+      }
+
+      const eliminados = await cliente.query(
         'DELETE FROM productos WHERE importacion_id = $1 RETURNING id',
         [req.params.id],
       );
@@ -346,8 +417,9 @@ router.delete('/importaciones/:id', soloAdmin, async (req, res, next) => {
       );
 
       return {
-        eliminados: productos.rowCount,
+        eliminados: eliminados.rowCount,
         encontrada: importacion.rowCount > 0,
+        archivos: fotos.map((item) => item.archivo).filter(Boolean),
       };
     });
 
@@ -355,9 +427,203 @@ router.delete('/importaciones/:id', soloAdmin, async (req, res, next) => {
       return res.status(404).json({ error: 'Carga no encontrada.' });
     }
 
+    for (const archivo of resultado.archivos) {
+      try {
+        unlinkSync(join(carpetaSubidas, archivo));
+      } catch {
+        // Si el archivo ya no existe, se continúa.
+      }
+    }
+
     res.json({
-      mensaje: 'Carga eliminada.',
+      mensaje: 'Carga eliminada con sus productos, escaneos e imágenes.',
       eliminados: resultado.eliminados,
+      imagenes: resultado.archivos.length,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get('/importaciones/:id/productos', soloAdmin, async (req, res, next) => {
+  try {
+    if (!esUuid(req.params.id)) {
+      return res.status(404).json({ error: 'Carga no encontrada.' });
+    }
+
+    const { rows } = await consultar(
+      `SELECT id, producto_id AS "productoId", producto, codigo, cantidad,
+         estado, categoria, categoria_excel AS "categoriaExcel", tipo,
+         marca, precio_compra AS "precioCompra", precio_venta AS "precioVenta",
+         stock_minimo AS "stockMinimo", detalle, almacen, atributos, imeis,
+         creado_en AS "creadoEn"
+       FROM importacion_productos
+       WHERE importacion_id = $1
+       ORDER BY producto, codigo`,
+      [req.params.id],
+    );
+
+    res.json(rows);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get('/importaciones/:id/excel', soloAdmin, async (req, res, next) => {
+  try {
+    if (!esUuid(req.params.id)) {
+      return res.status(404).json({ error: 'Carga no encontrada.' });
+    }
+
+    const { rows: originales } = await consultar(
+      `SELECT producto, codigo, imeis, cantidad, estado, categoria,
+         categoria_excel AS "categoriaExcel", tipo, marca,
+         precio_compra AS "precioCompra", precio_venta AS "precioVenta",
+         stock_minimo AS "stockMinimo", detalle, almacen
+       FROM importacion_productos
+       WHERE importacion_id = $1
+       ORDER BY producto, codigo`,
+      [req.params.id],
+    );
+
+    const workbook = await crearReporteOriginal({
+      titulo: 'Excel subido',
+      subtitulo: 'Copia original del Excel cargado',
+      meta: [
+        `Registros: ${originales.length}`,
+        `Fecha: ${new Date().toISOString().slice(0, 10)}`,
+      ],
+      filas: expandirFilasExcel(originales),
+    });
+
+    return enviarWorkbook(
+      res,
+      workbook,
+      `excel-subido-${new Date().toISOString().slice(0, 10)}.xlsx`,
+    );
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.delete('/tiendas/:ciudad/nuevo', soloAdmin, async (req, res, next) => {
+  try {
+    const ciudad = texto(req.params.ciudad);
+    if (!ciudad) {
+      return res.status(400).json({ error: 'Indica la tienda.' });
+    }
+
+    const resultado = await transaccion(async (cliente) => {
+      const { rows: productos } = await cliente.query(
+        `SELECT id, codigo, COALESCE(origen, 'excel') AS origen
+         FROM productos
+         WHERE LOWER(ciudad) = LOWER($1)`,
+        [ciudad],
+      );
+      const ids = productos.map((item) => item.id);
+      const { rows: codigosGuardados } = await cliente.query(
+        'SELECT codigo, producto_id FROM codigos WHERE producto_id = ANY($1::uuid[])',
+        [ids],
+      );
+      const codigos = [...new Set([
+        ...productos.map((item) => item.codigo),
+        ...codigosGuardados.map((item) => item.codigo),
+      ].map((codigo) => String(codigo || '').trim().toLowerCase()).filter(Boolean))];
+      const nuevos = productos.filter((item) => item.origen === 'escaneo');
+      const nuevosIds = nuevos.map((item) => item.id);
+      const nuevosCodigos = [...new Set([
+        ...nuevos.map((item) => item.codigo),
+        ...codigosGuardados
+          .filter((item) => nuevosIds.includes(item.producto_id))
+          .map((item) => item.codigo),
+      ].map((codigo) => String(codigo || '').trim().toLowerCase()).filter(Boolean))];
+
+      const { rows: fotos } = await cliente.query(
+        `SELECT DISTINCT f.id, f.archivo
+         FROM fotos f
+         WHERE f.producto_id = ANY($1::uuid[])
+            OR LOWER(f.codigo) = ANY($2::text[])
+            OR EXISTS (
+              SELECT 1
+              FROM jsonb_array_elements_text(f.codigos) AS c(value)
+              WHERE LOWER(c.value) = ANY($2::text[])
+            )
+            OR EXISTS (
+              SELECT 1
+              FROM escaneos e
+              WHERE e.foto_id = f.id
+                AND (
+                  e.producto_id = ANY($3::uuid[])
+                  OR LOWER(e.codigo) = ANY($4::text[])
+                  OR EXISTS (
+                    SELECT 1
+                    FROM jsonb_array_elements_text(e.codigos) AS ec(value)
+                    WHERE LOWER(ec.value) = ANY($4::text[])
+                  )
+                )
+            )`,
+        [nuevosIds, nuevosCodigos, ids, codigos],
+      );
+      const fotosIds = fotos.map((item) => item.id);
+
+      await cliente.query(
+        `DELETE FROM escaneos
+         WHERE producto_id = ANY($1::uuid[])
+            OR LOWER(codigo) = ANY($2::text[])
+            OR EXISTS (
+              SELECT 1
+              FROM jsonb_array_elements_text(escaneos.codigos) AS c(value)
+              WHERE LOWER(c.value) = ANY($2::text[])
+            )`,
+        [ids, codigos],
+      );
+
+      await cliente.query(
+        `DELETE FROM codigos
+         WHERE origen = 'escaneo'
+           AND producto_id = ANY($1::uuid[])`,
+        [ids],
+      );
+
+      if (fotosIds.length > 0) {
+        await cliente.query(
+          'DELETE FROM fotos WHERE id = ANY($1::uuid[])',
+          [fotosIds],
+        );
+      }
+
+      if (nuevosIds.length > 0) {
+        await cliente.query(
+          'DELETE FROM productos WHERE id = ANY($1::uuid[])',
+          [nuevosIds],
+        );
+      }
+
+      await cliente.query(
+        `UPDATE productos
+         SET stock_actual = 0, actualizado_en = NOW()
+         WHERE LOWER(ciudad) = LOWER($1)`,
+        [ciudad],
+      );
+
+      return {
+        productos: nuevosIds.length,
+        imagenes: fotos.map((item) => item.archivo).filter(Boolean),
+      };
+    });
+
+    for (const archivo of resultado.imagenes) {
+      try {
+        unlinkSync(join(carpetaSubidas, archivo));
+      } catch {
+        // Archivo ya eliminado.
+      }
+    }
+
+    res.json({
+      mensaje: 'Excel nuevo eliminado con sus cambios e imágenes.',
+      productos: resultado.productos,
+      imagenes: resultado.imagenes.length,
     });
   } catch (error) {
     next(error);
@@ -752,7 +1018,7 @@ router.post('/importar/previsualizar', soloAdmin, subidaExcel.single('archivo'),
       stockFisico,
       servicios,
       grupos: [...grupos.values()].sort((a, b) => a.categoria.localeCompare(b.categoria)),
-      muestra: productos.slice(0, 20).map((item) => ({
+      muestra: productos.map((item) => ({
         producto: item.producto,
         codigo: item.codigo,
         categoria: categoriaDeExcel(item.categoriaExcel, 'Otros', item.producto),
@@ -924,6 +1190,41 @@ router.post('/importar', soloAdmin, subidaExcel.single('archivo'), async (req, r
           JSON.stringify(errores),
         ],
       );
+
+      for (const item of productos) {
+        const categoriaOriginal = item.categoria
+          || categoriaDeExcel(item.categoriaExcel, categoria, item.producto);
+        const tipoOriginal = item.tipo
+          || tipoDeExcel(item.categoriaExcel, item.producto);
+
+        await cliente.query(
+          `INSERT INTO importacion_productos
+            (id, importacion_id, producto_id, producto, codigo, cantidad, estado,
+             categoria, categoria_excel, tipo, marca, precio_compra, precio_venta,
+             stock_minimo, detalle, almacen, atributos, imeis)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+          [
+            randomUUID(),
+            importacionId,
+            null,
+            item.producto,
+            item.codigo,
+            Number(item.cantidad || 0),
+            item.estado || '',
+            categoriaOriginal,
+            item.categoriaExcel || null,
+            tipoOriginal,
+            item.marca || null,
+            item.precioCompra || null,
+            item.precioVenta || null,
+            item.stockMinimo || null,
+            item.detalle || null,
+            item.almacen || null,
+            JSON.stringify(item.atributos ?? {}),
+            item.codigo,
+          ],
+        );
+      }
 
       return {
         importacionId,

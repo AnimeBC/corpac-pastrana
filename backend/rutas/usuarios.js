@@ -86,7 +86,6 @@ router.put('/:id', async (req, res, next) => {
       'SELECT id, rol, ciudad, password_hash FROM usuarios WHERE id = $1',
       [req.params.id],
     );
-
     if (actuales.length === 0) {
       return res.status(404).json({ error: 'Usuario no encontrado.' });
     }
@@ -130,6 +129,45 @@ router.put('/:id', async (req, res, next) => {
     );
 
     res.json(rows[0]);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.delete('/:id', async (req, res, next) => {
+  try {
+    if (!esUuid(req.params.id)) {
+      return res.status(404).json({ error: 'Usuario no encontrado.' });
+    }
+
+    if (req.params.id === req.usuario.id) {
+      return res.status(400).json({ error: 'No puedes eliminar tu propio usuario.' });
+    }
+
+    const { rows } = await consultar(
+      'SELECT id, rol FROM usuarios WHERE id = $1',
+      [req.params.id],
+    );
+
+    if (rows.length === 0) {
+      return res.status(404).json({ error: 'Usuario no encontrado.' });
+    }
+
+    if (rows[0].rol === 'admin') {
+      const { rows: admins } = await consultar(
+        `SELECT COUNT(*)::int AS total FROM usuarios WHERE rol = 'admin' AND activo = TRUE`,
+      );
+
+      if (Number(admins[0]?.total || 0) <= 1) {
+        return res.status(400).json({
+          error: 'Debe quedar al menos un administrador activo.',
+        });
+      }
+    }
+
+    await consultar('DELETE FROM usuarios WHERE id = $1', [req.params.id]);
+
+    res.json({ mensaje: 'Usuario eliminado.' });
   } catch (error) {
     next(error);
   }

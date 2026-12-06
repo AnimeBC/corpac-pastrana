@@ -9,6 +9,7 @@ import android.graphics.Matrix
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.provider.Settings
+import android.provider.DocumentsContract
 import android.util.Size
 import android.view.MotionEvent
 import android.Manifest
@@ -25,6 +26,7 @@ import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -74,22 +76,33 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.outlined.AddCircle
+import androidx.compose.material.icons.outlined.Assessment
 import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Headphones
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Logout
 import androidx.compose.material.icons.outlined.ManageAccounts
 import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.Sort
+import androidx.compose.material.icons.outlined.Storefront
+import androidx.compose.material.icons.outlined.TrendingDown
+import androidx.compose.material.icons.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.Warning
@@ -100,10 +113,14 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
@@ -113,6 +130,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
@@ -163,20 +181,30 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.example.bitelpastr.R
 import com.example.bitelpastr.datos.ApiCliente
 import com.example.bitelpastr.datos.CampoFormulario
+import com.example.bitelpastr.datos.CategoriaAdmin
+import com.example.bitelpastr.datos.ComparacionAdmin
 import com.example.bitelpastr.datos.DatosProducto
 import com.example.bitelpastr.datos.EscaneoResultado
 import com.example.bitelpastr.datos.FotoProducto
 import com.example.bitelpastr.datos.GrupoConteo
+import com.example.bitelpastr.datos.ImportacionAdmin
 import com.example.bitelpastr.datos.PrevisualizacionImportacion
 import com.example.bitelpastr.datos.Producto
+import com.example.bitelpastr.datos.ProductoImportado
+import com.example.bitelpastr.datos.ProductoPrevisualizacion
+import com.example.bitelpastr.datos.ReporteAdminFila
+import com.example.bitelpastr.datos.ResumenAdmin
 import com.example.bitelpastr.datos.ResumenEscaneo
 import com.example.bitelpastr.datos.ResultadoImportacion
 import com.example.bitelpastr.datos.SesionEscaneo
+import com.example.bitelpastr.datos.TiendaAdmin
+import com.example.bitelpastr.datos.TotalesAdmin
 import com.example.bitelpastr.datos.UsuarioSesion
 import com.example.bitelpastr.ui.theme.Grafito
 import com.example.bitelpastr.ui.theme.GrafitoProfundo
 import com.example.bitelpastr.ui.theme.GrafitoSuave
 import com.example.bitelpastr.ui.theme.Plata
+import com.example.bitelpastr.ui.theme.PlataClara
 import java.io.File
 import java.net.URL
 import java.text.SimpleDateFormat
@@ -255,6 +283,11 @@ fun AppShell(
     }
 
     val esAdmin = usuario.rol == "admin"
+    if (esAdmin) {
+        AdminShell(usuario = usuario, onSalir = onSalir)
+        return
+    }
+
     val estadoCajon = rememberDrawerState(DrawerValue.Closed)
     val alcance = rememberCoroutineScope()
     val contexto = LocalContext.current
@@ -3281,7 +3314,7 @@ private fun ContenidoCamara(categoria: Seccion, ciudad: String, esAdmin: Boolean
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = "Grupos con faltantes: ${actual.faltantes} · con sobrantes: ${actual.sobrantes}",
+                            text = "Grupos con faltantes: ${actual.faltantes} · con excedentes: ${actual.sobrantes}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -3671,7 +3704,7 @@ private fun mensajeAlertaEscaneo(resultado: EscaneoResultado): String {
         "NO_REGISTRADO" -> "Código no registrado en el inventario."
         "OTRO_MODELO" -> "IMEI de otro modelo. No corresponde a este conteo."
         "OTRA_CATEGORIA" -> "Producto de otra categoría."
-        "EXCEDE" -> "Se escaneó más de lo que decía el Excel. Se registró igual; el admin verá el sobrante."
+        "EXCEDE" -> "Se escaneó más de lo que decía el Excel. Se registró igual; el admin verá lo que excede."
         "DIFERENCIA" -> "El producto no tenía stock en el Excel. Se registró igual como diferencia."
         "EN_STOCK" -> "Correcto: coincide con el stock."
         "EN_PROGRESO" -> "Registrado. Faltan ${resultado.restantes}."
@@ -3830,7 +3863,7 @@ private fun FilaResumenConteo(grupo: GrupoConteo) {
         Text(
             text = when {
                 grupo.diferencia < 0 -> "Escaneados ${grupo.escaneados} / Stock ${grupo.esperado} · faltan ${-grupo.diferencia}"
-                grupo.diferencia > 0 -> "Escaneados ${grupo.escaneados} / Stock ${grupo.esperado} · sobran ${grupo.diferencia}"
+                grupo.diferencia > 0 -> "Escaneados ${grupo.escaneados} / Stock ${grupo.esperado} · exceden ${grupo.diferencia}"
                 else -> "Escaneados ${grupo.escaneados} / Stock ${grupo.esperado} · coincide"
             },
             style = MaterialTheme.typography.labelSmall,
@@ -5050,6 +5083,9 @@ private fun PantallaProductos(
     categoria: Seccion,
     esAdmin: Boolean,
     productosIniciales: List<Producto>? = null,
+    ciudadFija: String? = null,
+    importacionId: String? = null,
+    soloNuevos: Boolean = false,
     onVer: (String) -> Unit,
     onEditar: (String) -> Unit,
     onFoto: (String) -> Unit,
@@ -5069,7 +5105,9 @@ private fun PantallaProductos(
     var mostrarFiltros by remember { mutableStateOf(false) }
     var orden by rememberSaveable { mutableStateOf("recientes") }
     var filtroStock by rememberSaveable { mutableStateOf("todos") }
-    var filtroCiudad by rememberSaveable { mutableStateOf("") }
+    var filtroCiudad by rememberSaveable(ciudadFija) {
+        mutableStateOf(ciudadFija.orEmpty())
+    }
     var generacion by remember { mutableStateOf(0) }
     var carpetaClave by remember { mutableStateOf<String?>(null) }
     var carpetaProductoId by remember { mutableStateOf<String?>(null) }
@@ -5108,21 +5146,24 @@ private fun PantallaProductos(
         }
     }
 
-    LaunchedEffect(categoria) {
+    LaunchedEffect(categoria, ciudadFija, importacionId, soloNuevos) {
         busqueda = ""
-        filtroCiudad = ""
+        filtroCiudad = ciudadFija.orEmpty()
         filtroStock = "todos"
         orden = "recientes"
         carpetaClave = null
         carpetaProductoId = null
     }
 
-    LaunchedEffect(categoria, recarga, busqueda, orden, filtroStock, filtroCiudad) {
+    LaunchedEffect(categoria, ciudadFija, importacionId, soloNuevos, recarga, busqueda, orden, filtroStock, filtroCiudad) {
         carpetaClave = null
         carpetaProductoId = null
         if (
             usarInicial &&
             categoria == Seccion.CELULARES &&
+            ciudadFija.isNullOrBlank() &&
+            importacionId.isNullOrBlank() &&
+            !soloNuevos &&
             busqueda.isBlank() &&
             filtroCiudad.isBlank() &&
             filtroStock == "todos" &&
@@ -5146,7 +5187,9 @@ private fun PantallaProductos(
             val nuevos = ApiCliente.productos(
                 categoria = categoria.titulo,
                 buscar = busqueda.takeIf { it.isNotBlank() },
-                ciudad = filtroCiudad.takeIf { it.isNotBlank() },
+                ciudad = (ciudadFija?.takeIf { it.isNotBlank() } ?: filtroCiudad.takeIf { it.isNotBlank() }),
+                importacionId = importacionId,
+                soloNuevos = soloNuevos,
                 stock = filtroStock.takeIf { it != "todos" },
                 orden = orden,
                 limite = tamanoPagina,
@@ -5178,7 +5221,9 @@ private fun PantallaProductos(
                 val nuevos = ApiCliente.productos(
                     categoria = categoria.titulo,
                     buscar = busqueda.takeIf { it.isNotBlank() },
-                    ciudad = filtroCiudad.takeIf { it.isNotBlank() },
+                    ciudad = (ciudadFija?.takeIf { it.isNotBlank() } ?: filtroCiudad.takeIf { it.isNotBlank() }),
+                    importacionId = importacionId,
+                    soloNuevos = soloNuevos,
                     stock = filtroStock.takeIf { it != "todos" },
                     orden = orden,
                     limite = tamanoPagina,
@@ -5690,7 +5735,7 @@ private fun PantallaProductos(
                         onSeleccion = { filtroStock = it },
                     )
 
-                    if (esAdmin && opcionesCiudad.size > 1) {
+                    if (esAdmin && ciudadFija.isNullOrBlank() && opcionesCiudad.size > 1) {
                         Spacer(modifier = Modifier.height(12.dp))
 
                         SelectFiltro(
@@ -5875,7 +5920,10 @@ private fun agruparPorFecha(
 }
 
 @Composable
-private fun PantallaUsuarios(usuarioActual: UsuarioSesion) {
+private fun PantallaUsuarios(
+    usuarioActual: UsuarioSesion,
+    ciudadFiltro: String? = null,
+) {
     val alcance = rememberCoroutineScope()
     var usuarios by remember { mutableStateOf<List<UsuarioSesion>>(emptyList()) }
     var cargando by remember { mutableStateOf(true) }
@@ -5886,7 +5934,7 @@ private fun PantallaUsuarios(usuarioActual: UsuarioSesion) {
     var password by remember { mutableStateOf("") }
     var verPassword by remember { mutableStateOf(false) }
     var rol by remember { mutableStateOf("tienda") }
-    var ciudad by remember { mutableStateOf(TIENDAS.firstOrNull().orEmpty()) }
+    var ciudad by remember { mutableStateOf(ciudadFiltro ?: TIENDAS.firstOrNull().orEmpty()) }
     var creando by remember { mutableStateOf(false) }
     var mensaje by remember { mutableStateOf<String?>(null) }
 
@@ -5899,6 +5947,16 @@ private fun PantallaUsuarios(usuarioActual: UsuarioSesion) {
             error = fallo.message ?: "No se pudieron cargar los usuarios."
         } finally {
             cargando = false
+        }
+    }
+
+    val usuariosVisibles = remember(usuarios, ciudadFiltro) {
+        if (ciudadFiltro.isNullOrBlank()) {
+            usuarios
+        } else {
+            usuarios.filter { usuario ->
+                normalizarCiudadAdmin(usuario.ciudad) == normalizarCiudadAdmin(ciudadFiltro)
+            }
         }
     }
 
@@ -6222,7 +6280,7 @@ private fun PantallaUsuarios(usuarioActual: UsuarioSesion) {
                 color = MaterialTheme.colorScheme.surfaceVariant,
             ) {
                 Text(
-                    text = usuarios.size.toString(),
+                    text = usuariosVisibles.size.toString(),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -6245,7 +6303,7 @@ private fun PantallaUsuarios(usuarioActual: UsuarioSesion) {
                 }
             }
 
-            usuarios.isEmpty() -> {
+            usuariosVisibles.isEmpty() -> {
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant,
@@ -6262,7 +6320,7 @@ private fun PantallaUsuarios(usuarioActual: UsuarioSesion) {
             }
 
             else -> {
-                usuarios.forEach { usuario ->
+                usuariosVisibles.forEach { usuario ->
                     val forma = RoundedCornerShape(18.dp)
                     val inicial = usuario.nombre
                         .trim()
@@ -8003,6 +8061,123 @@ private val ColorCiudadFiltro = Color(0xFFB26A00)
  * archivo; la lectura y comparación con el inventario se conectarán después.
  */
 @Composable
+private fun TablaProductosExcel(muestra: List<ProductoPrevisualizacion>) {
+    val scrollHorizontal = rememberScrollState()
+    val anchoTabla = 720.dp
+
+    Column {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant,
+                    RoundedCornerShape(12.dp),
+                ),
+        ) {
+            Column(
+                modifier = Modifier
+                    .horizontalScroll(scrollHorizontal)
+                    .width(anchoTabla),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(GrafitoSuave)
+                        .padding(horizontal = 8.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Producto",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1.7f),
+                    )
+                    Text(
+                        text = "Código",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1.1f),
+                    )
+                    Text(
+                        text = "Categoría",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(0.9f),
+                    )
+                    Text(
+                        text = "Cant.",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.width(46.dp),
+                    )
+                }
+
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp),
+                ) {
+                    itemsLista(muestra) { item ->
+                        HorizontalDivider(
+                            thickness = 1.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant,
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = item.producto,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1.7f),
+                            )
+                            Text(
+                                text = item.codigo,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1.1f),
+                            )
+                            Text(
+                                text = item.categoria,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(0.9f),
+                            )
+                            Text(
+                                text = item.cantidad.toString(),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.End,
+                                modifier = Modifier.width(46.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = "Desliza la tabla hacia los lados y hacia abajo para ver todos los productos.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
 private fun PantallaImportar(
     ciudad: String,
 ) {
@@ -8191,13 +8366,14 @@ private fun PantallaImportar(
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        vista.muestra.take(15).forEach { item ->
+                        Spacer(modifier = Modifier.height(6.dp))
+                        TablaProductosExcel(vista.muestra)
+                        if (vista.productos > vista.muestra.size) {
+                            Spacer(modifier = Modifier.height(5.dp))
                             Text(
-                                text = "${item.producto} · ${item.codigo}",
-                                style = MaterialTheme.typography.bodySmall,
+                                text = "Mostrando ${vista.muestra.size} de ${vista.productos}. Se importarán todos.",
+                                style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -8537,5 +8713,4545 @@ private fun formatearTamano(bytes: Long?): String {
         "${kb.toInt()} KB"
     } else {
         "%.1f MB".format(kb / 1024.0)
+    }
+}
+
+// ============================================================
+// PANEL DE ADMINISTRACIÓN
+// ============================================================
+
+private fun normalizarCiudadAdmin(valor: String?): String {
+    return java.text.Normalizer
+        .normalize(valor.orEmpty(), java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{M}+"), "")
+        .trim()
+        .uppercase()
+}
+
+private fun tiendaAdminVacia(ciudad: String): TiendaAdmin {
+    return TiendaAdmin(
+        ciudad = ciudad,
+        productos = 0,
+        stockInicial = 0,
+        stockActual = 0,
+        faltantes = 0,
+        sobrantes = 0,
+        nuevos = 0,
+        escaneadosHoy = 0,
+        importaciones = 0,
+        ultimaImportacion = null,
+        ultimoArchivo = null,
+        usuarios = 0,
+        categorias = emptyList(),
+    )
+}
+
+private fun tiendasAdmin(resumen: ResumenAdmin?): List<TiendaAdmin> {
+    val lista = resumen?.tiendas.orEmpty()
+    val mapa = lista.associateBy { normalizarCiudadAdmin(it.ciudad) }
+    val base = TIENDAS.map { nombre ->
+        mapa[normalizarCiudadAdmin(nombre)] ?: tiendaAdminVacia(nombre)
+    }
+    val extras = lista.filter { tienda ->
+        TIENDAS.none { nombre ->
+            normalizarCiudadAdmin(nombre) == normalizarCiudadAdmin(tienda.ciudad)
+        }
+    }
+    return base + extras
+}
+
+private fun categoriaAdminDe(tienda: TiendaAdmin, categoria: String): CategoriaAdmin {
+    return tienda.categorias.firstOrNull {
+        normalizarCiudadAdmin(it.categoria) == normalizarCiudadAdmin(categoria)
+    } ?: CategoriaAdmin(
+        categoria = categoria,
+        productos = 0,
+        stockInicial = 0,
+        stockActual = 0,
+        faltantes = 0,
+        sobrantes = 0,
+        nuevos = 0,
+    )
+}
+
+private fun estadoReporteAdmin(fila: ReporteAdminFila): String {
+    if (fila.estado.contains("NUEVO", ignoreCase = true)) return "NUEVO"
+    return when {
+        fila.actual > fila.inicial -> "EXCEDE"
+        fila.actual == 0 && fila.inicial > 0 -> "FALTANTE"
+        fila.actual < fila.inicial -> "PARCIAL"
+        else -> "ENCONTRADO"
+    }
+}
+
+@Composable
+private fun AdminShell(
+    usuario: UsuarioSesion,
+    onSalir: () -> Unit,
+) {
+    val alcance = rememberCoroutineScope()
+    val contexto = LocalContext.current
+    val estadoCajon = rememberDrawerState(DrawerValue.Closed)
+    var resumen by remember { mutableStateOf<ResumenAdmin?>(null) }
+    var importaciones by remember { mutableStateOf<List<ImportacionAdmin>>(emptyList()) }
+    var cargando by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var recarga by remember { mutableStateOf(0) }
+    var recargaUsuarios by remember { mutableStateOf(0) }
+
+    var pantalla by rememberSaveable { mutableStateOf("inicio") }
+    var tiendaAbierta by rememberSaveable { mutableStateOf<String?>(null) }
+    var categoriaAbierta by rememberSaveable { mutableStateOf<String?>(null) }
+    var productosOrigen by rememberSaveable { mutableStateOf("tienda") }
+    var excelImportacionId by rememberSaveable { mutableStateOf<String?>(null) }
+    var excelTitulo by rememberSaveable { mutableStateOf("Excel") }
+    var excelSoloNuevos by rememberSaveable { mutableStateOf(false) }
+    var excelOriginalId by rememberSaveable { mutableStateOf<String?>(null) }
+    var mesAbierto by rememberSaveable { mutableStateOf<String?>(null) }
+    var importacionAbierta by rememberSaveable { mutableStateOf<String?>(null) }
+    var productoDetalle by rememberSaveable { mutableStateOf<String?>(null) }
+    var productoEditando by rememberSaveable { mutableStateOf<String?>(null) }
+    var productoFotoId by rememberSaveable { mutableStateOf<String?>(null) }
+    var detalleOrigen by rememberSaveable { mutableStateOf("productos") }
+    var ciudadImportar by rememberSaveable { mutableStateOf("") }
+    var usuariosAmbito by rememberSaveable { mutableStateOf<String?>(null) }
+    var usuariosOrigen by rememberSaveable { mutableStateOf("inicio") }
+    var reporteCiudad by rememberSaveable { mutableStateOf<String?>(null) }
+    var reporteMesClave by rememberSaveable { mutableStateOf<String?>(null) }
+    var reporteImportacionId by rememberSaveable { mutableStateOf<String?>(null) }
+    var origenSubirExcel by rememberSaveable { mutableStateOf("inicio") }
+    var ciudadSubirExcel by rememberSaveable { mutableStateOf("") }
+
+    var permisoCamara by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(
+                contexto,
+                Manifest.permission.CAMERA,
+            ) == PackageManager.PERMISSION_GRANTED,
+        )
+    }
+    val lanzadorPermisoCamara = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { concedido -> permisoCamara = concedido }
+
+    LaunchedEffect(Unit) {
+        if (!permisoCamara) {
+            lanzadorPermisoCamara.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    LaunchedEffect(recarga) {
+        cargando = true
+        error = null
+        try {
+            resumen = ApiCliente.resumenAdmin()
+            importaciones = ApiCliente.importacionesAdmin()
+        } catch (fallo: Exception) {
+            error = fallo.message ?: "No se pudo cargar el panel de administración."
+        } finally {
+            cargando = false
+        }
+    }
+
+    val tiendas = remember(resumen) { tiendasAdmin(resumen) }
+
+    fun abrirTienda(ciudad: String) {
+        tiendaAbierta = ciudad
+        categoriaAbierta = null
+        pantalla = "tienda"
+    }
+
+    fun abrirCategoria(categoria: Seccion) {
+        productosOrigen = if (pantalla == "excelProductos") "excelProductos" else "tienda"
+        categoriaAbierta = categoria.name
+        pantalla = "productos"
+    }
+
+    fun abrirExcelProductos(
+        titulo: String,
+        importacionId: String?,
+        soloNuevos: Boolean = false,
+    ) {
+        excelTitulo = titulo
+        excelImportacionId = importacionId
+        excelSoloNuevos = soloNuevos
+        pantalla = "excelProductos"
+    }
+
+    fun abrirExcelOriginal(id: String, titulo: String) {
+        excelOriginalId = id
+        excelTitulo = titulo
+        pantalla = "excelOriginal"
+    }
+
+    fun abrirMes(clave: String) {
+        mesAbierto = clave
+        pantalla = "mesExcel"
+    }
+
+    fun abrirDetalle(id: String, origen: String = "productos") {
+        productoDetalle = id
+        detalleOrigen = origen
+        pantalla = "detalle"
+    }
+
+    fun abrirEditar(id: String) {
+        productoEditando = id
+        productoDetalle = id
+        pantalla = "formulario"
+    }
+
+    fun abrirFoto(id: String) {
+        productoFotoId = id
+        productoDetalle = id
+        pantalla = "foto"
+    }
+
+    fun abrirImportar(ciudad: String) {
+        ciudadImportar = ciudad
+        pantalla = "importar"
+    }
+
+    fun abrirImportacion(id: String) {
+        importacionAbierta = id
+        pantalla = "importacion"
+    }
+
+    fun abrirSubirExcel(origen: String, ciudad: String = "") {
+        origenSubirExcel = origen
+        ciudadSubirExcel = ciudad
+        pantalla = "subirExcel"
+    }
+
+    fun abrirSubirExcelDesdePantalla() {
+        when (pantalla) {
+            "excel", "importacion" -> abrirSubirExcel("excel")
+            "tienda", "productos", "excelProductos" -> abrirSubirExcel("tienda", tiendaAbierta.orEmpty())
+            else -> abrirSubirExcel("inicio")
+        }
+    }
+
+    fun abrirUsuarios(ciudad: String? = null) {
+        usuariosAmbito = ciudad
+        usuariosOrigen = if (ciudad.isNullOrBlank()) "inicio" else "tienda"
+        pantalla = "usuarios"
+    }
+
+    fun abrirReportes(ciudad: String? = null) {
+        reporteCiudad = ciudad
+        reporteMesClave = null
+        reporteImportacionId = null
+        pantalla = "reportes"
+    }
+
+    fun volver() {
+        when (pantalla) {
+            "foto" -> {
+                pantalla = "detalle"
+                productoFotoId = null
+                recarga += 1
+            }
+
+            "formulario" -> {
+                pantalla = "detalle"
+                productoEditando = null
+                recarga += 1
+            }
+
+            "detalle" -> {
+                pantalla = if (detalleOrigen == "reportes") "reportes" else "productos"
+                productoDetalle = null
+            }
+
+            "productos" -> {
+                pantalla = if (productosOrigen == "excelProductos") "excelProductos" else "tienda"
+                categoriaAbierta = null
+            }
+
+            "excelProductos" -> {
+                pantalla = if (mesAbierto != null) "mesExcel" else "tienda"
+                excelImportacionId = null
+            }
+
+            "excelOriginal" -> {
+                pantalla = if (mesAbierto != null) "mesExcel" else "tienda"
+                excelOriginalId = null
+            }
+
+            "mesExcel" -> {
+                pantalla = "tienda"
+                mesAbierto = null
+            }
+
+            "subirExcel" -> {
+                pantalla = when (origenSubirExcel) {
+                    "excel" -> "excel"
+                    "tienda" -> "tienda"
+                    else -> "inicio"
+                }
+            }
+
+            "importar" -> {
+                pantalla = "excel"
+                recarga += 1
+            }
+
+            "importacion" -> {
+                pantalla = "excel"
+                importacionAbierta = null
+            }
+
+            "tienda" -> {
+                pantalla = "tiendas"
+                tiendaAbierta = null
+            }
+
+            "usuarios" -> {
+                if (usuariosAmbito != null) {
+                    usuariosAmbito = null
+                    if (usuariosOrigen == "tienda") {
+                        pantalla = "tienda"
+                    }
+                } else {
+                    usuariosOrigen = "inicio"
+                    pantalla = "inicio"
+                }
+            }
+
+            "reportes" -> {
+                pantalla = "inicio"
+                reporteCiudad = null
+            }
+
+            "reportesMes" -> {
+                pantalla = "reportes"
+                reporteMesClave = null
+                reporteImportacionId = null
+            }
+
+            "reporteComparativo" -> {
+                pantalla = "reportesMes"
+                reporteImportacionId = null
+            }
+
+            "excel", "tiendas" -> pantalla = "inicio"
+        }
+    }
+
+    BackHandler(enabled = pantalla !in listOf("inicio", "tiendas", "excel", "reportes")) {
+        volver()
+    }
+
+    val puedeVolver = pantalla !in listOf("inicio", "tiendas", "excel", "reportes") ||
+        (pantalla == "usuarios" && usuariosAmbito != null)
+
+    val mostrarBarra = pantalla !in listOf(
+        "formulario",
+        "foto",
+        "importar",
+        "subirExcel",
+    )
+
+    ModalNavigationDrawer(
+        drawerState = estadoCajon,
+        gesturesEnabled = true,
+        drawerContent = {
+            AdminDrawer(
+                usuario = usuario,
+                pantalla = pantalla,
+                onInicio = {
+                    pantalla = "inicio"
+                    alcance.launch { estadoCajon.close() }
+                },
+                onTiendas = {
+                    pantalla = "tiendas"
+                    alcance.launch { estadoCajon.close() }
+                },
+                onExcel = {
+                    pantalla = "excel"
+                    alcance.launch { estadoCajon.close() }
+                },
+                onUsuarios = {
+                    usuariosAmbito = null
+                    usuariosOrigen = "inicio"
+                    pantalla = "usuarios"
+                    alcance.launch { estadoCajon.close() }
+                },
+                onReportes = {
+                    reporteCiudad = null
+                    reporteMesClave = null
+                    reporteImportacionId = null
+                    pantalla = "reportes"
+                    alcance.launch { estadoCajon.close() }
+                },
+                onImportar = {
+                    alcance.launch { estadoCajon.close() }
+                    abrirSubirExcel("inicio")
+                },
+                onSalir = {
+                    alcance.launch { estadoCajon.close() }
+                    onSalir()
+                },
+                onCerrar = { alcance.launch { estadoCajon.close() } },
+            )
+        },
+    ) {
+        Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            Column {
+                CabeceraAdmin(
+                    onVolver = if (puedeVolver) ({ volver() }) else null,
+                    onAbrirCajon = { alcance.launch { estadoCajon.open() } },
+                    onRefrescar = {
+                        recarga += 1
+                        recargaUsuarios += 1
+                    },
+                    onSalir = onSalir,
+                )
+                if (pantalla !in listOf("subirExcel", "importar")) {
+                    BarraSubirExcelAdmin(
+                        onClick = { abrirSubirExcelDesdePantalla() },
+                    )
+                }
+            }
+        },
+        bottomBar = {
+            if (mostrarBarra) {
+                BarraAdmin(
+                    pantalla = pantalla,
+                    onInicio = { pantalla = "inicio" },
+                    onTiendas = { pantalla = "tiendas" },
+                    onUsuarios = { abrirUsuarios() },
+                    onReportes = { abrirReportes() },
+                )
+            }
+        },
+    ) { relleno ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(relleno),
+        ) {
+            when (pantalla) {
+                "inicio" -> AdminInicio(
+                    resumen = resumen,
+                    cargando = cargando,
+                    error = error,
+                    onTienda = { abrirTienda(it) },
+                    onTiendas = { pantalla = "tiendas" },
+                    onUsuarios = { abrirUsuarios() },
+                    onReportes = { abrirReportes() },
+                )
+
+                "tiendas" -> AdminTiendas(
+                    tiendas = tiendas,
+                    cargando = cargando,
+                    onTienda = { abrirTienda(it) },
+                )
+
+                "tienda" -> {
+                    val tienda = tiendas.firstOrNull {
+                        normalizarCiudadAdmin(it.ciudad) == normalizarCiudadAdmin(tiendaAbierta)
+                    }
+
+                    if (tienda == null) {
+                        AdminVacio("No se encontró la tienda.")
+                    } else {
+                        AdminTiendaDetalle(
+                            importaciones = importaciones,
+                            ciudad = tienda.ciudad,
+                            onMes = { abrirMes(it) },
+                        )
+                    }
+                }
+
+                "mesExcel" -> {
+                    val mes = mesesAdmin(importaciones).firstOrNull {
+                        it.clave == mesAbierto
+                    }
+                    if (mes == null) {
+                        AdminVacio("No se encontró el mes.")
+                    } else {
+                        AdminMesExcel(
+                            ciudad = tiendaAbierta.orEmpty(),
+                            mes = mes,
+                            onExcelSubido = { importacion ->
+                                abrirExcelOriginal(
+                                    importacion.id,
+                                    "Excel subido · ${mes.etiqueta}",
+                                )
+                            },
+                            onExcelNuevo = {
+                                abrirExcelProductos(
+                                    "Excel nuevo · ${mes.etiqueta}",
+                                    null,
+                                    soloNuevos = true,
+                                )
+                            },
+                            onRecargar = { recarga += 1 },
+                        )
+                    }
+                }
+
+                "excelOriginal" -> AdminExcelOriginal(
+                    importacionId = excelOriginalId,
+                    titulo = excelTitulo,
+                )
+
+                "excelProductos" -> AdminExcelProductos(
+                    ciudad = tiendaAbierta.orEmpty(),
+                    importacionId = excelImportacionId,
+                    soloNuevos = excelSoloNuevos,
+                    titulo = excelTitulo,
+                    onCategoria = { abrirCategoria(it) },
+                )
+
+                "productos" -> {
+                    val seccion = Seccion.entries.firstOrNull { it.name == categoriaAbierta }
+                        ?: Seccion.CELULARES
+
+                    PantallaProductos(
+                        categoria = seccion,
+                        esAdmin = true,
+                        ciudadFija = tiendaAbierta,
+                        importacionId = excelImportacionId.takeIf { productosOrigen == "excelProductos" },
+                        soloNuevos = productosOrigen == "excelProductos" && excelSoloNuevos,
+                        onVer = { abrirDetalle(it) },
+                        onEditar = { abrirEditar(it) },
+                        onFoto = { abrirFoto(it) },
+                    )
+                }
+
+                "detalle" -> PantallaDetalleProducto(
+                    productoId = productoDetalle,
+                    esAdmin = true,
+                    onEditar = { abrirEditar(it) },
+                    onTomarFoto = { abrirFoto(it) },
+                    onEliminado = {
+                        pantalla = if (detalleOrigen == "reportes") "reportes" else "productos"
+                        productoDetalle = null
+                        recarga += 1
+                    },
+                )
+
+                "formulario" -> PantallaFormulario(
+                    categoriaInicial = Seccion.entries
+                        .firstOrNull { it.name == categoriaAbierta }
+                        ?: Seccion.CELULARES,
+                    productoId = productoEditando,
+                    ciudadInicial = tiendaAbierta.orEmpty(),
+                )
+
+                "foto" -> PantallaFotoProducto(
+                    productoId = productoFotoId,
+                    permisoCamara = permisoCamara,
+                    onPedirPermiso = {
+                        lanzadorPermisoCamara.launch(Manifest.permission.CAMERA)
+                    },
+                    onAbrirAjustes = {
+                        try {
+                            contexto.startActivity(
+                                Intent(
+                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.parse("package:${contexto.packageName}"),
+                                ),
+                            )
+                        } catch (_: Exception) {
+                            // Sin pantalla de ajustes disponible.
+                        }
+                    },
+                )
+
+                "subirExcel" -> AdminSubirExcel(
+                    ciudadInicial = ciudadSubirExcel,
+                    onContinuar = { ciudad ->
+                        ciudadImportar = ciudad
+                        pantalla = "importar"
+                    },
+                )
+
+                "importar" -> PantallaImportar(ciudad = ciudadImportar)
+
+                "excel" -> AdminExcel(
+                    tiendas = tiendas,
+                    importaciones = importaciones,
+                    onImportacion = { abrirImportacion(it) },
+                )
+
+                "importacion" -> {
+                    val importacion = importaciones.firstOrNull { it.id == importacionAbierta }
+                    if (importacion == null) {
+                        AdminVacio("No se encontró la carga.")
+                    } else {
+                        AdminImportacionDetalle(
+                            importacion = importacion,
+                            onVerTienda = { ciudad -> abrirTienda(ciudad) },
+                            onImportar = {
+                                abrirSubirExcel("excel", importacion.ciudad.orEmpty())
+                            },
+                            onEliminada = {
+                                pantalla = "excel"
+                                importacionAbierta = null
+                                recarga += 1
+                            },
+                        )
+                    }
+                }
+
+                "usuarios" -> AdminUsuarios(
+                    usuarioActual = usuario,
+                    ambito = usuariosAmbito,
+                    recargaExterna = recargaUsuarios,
+                    onCambiarAmbito = { ambito ->
+                        usuariosAmbito = ambito
+                        usuariosOrigen = "inicio"
+                    },
+                )
+
+                "reportes" -> AdminReportesTiendas(
+                    tiendas = tiendas,
+                    importaciones = importaciones,
+                    onTienda = { ciudad ->
+                        reporteCiudad = ciudad
+                        reporteMesClave = null
+                        reporteImportacionId = null
+                        pantalla = "reportesMes"
+                    },
+                )
+
+                "reportesMes" -> AdminReportesMeses(
+                    ciudad = reporteCiudad.orEmpty(),
+                    importaciones = importaciones,
+                    onMes = { mes ->
+                        reporteMesClave = mes.clave
+                        reporteImportacionId = mes.importaciones.firstOrNull()?.id
+                        pantalla = "reporteComparativo"
+                    },
+                )
+
+                "reporteComparativo" -> AdminReporteComparativo(
+                    ciudad = reporteCiudad.orEmpty(),
+                    importacionId = reporteImportacionId,
+                    importaciones = importaciones,
+                )
+            }
+        }
+    }
+    }
+}
+
+@Composable
+private fun AdminDrawer(
+    usuario: UsuarioSesion,
+    pantalla: String,
+    onInicio: () -> Unit,
+    onTiendas: () -> Unit,
+    onExcel: () -> Unit,
+    onUsuarios: () -> Unit,
+    onReportes: () -> Unit,
+    onImportar: () -> Unit,
+    onSalir: () -> Unit,
+    onCerrar: () -> Unit,
+) {
+    ModalDrawerSheet(
+        modifier = Modifier.width(300.dp),
+        drawerContainerColor = MaterialTheme.colorScheme.surface,
+        drawerContentColor = MaterialTheme.colorScheme.onSurface,
+        windowInsets = WindowInsets(0, 0, 0, 0),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .navigationBarsPadding(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(start = 20.dp, top = 16.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.logo_pastrana),
+                    contentDescription = "Pastrana",
+                    modifier = Modifier.height(42.dp),
+                    contentScale = ContentScale.Fit,
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                IconButton(onClick = onCerrar) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = "Cerrar menú",
+                    )
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        text = usuario.nombre.ifBlank { usuario.email },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = "Administrador",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            AdminDrawerItem(
+                titulo = "Inicio",
+                icono = Icons.Outlined.Home,
+                seleccionado = pantalla == "inicio",
+                onClick = onInicio,
+            )
+            AdminDrawerItem(
+                titulo = "Tiendas",
+                icono = Icons.Outlined.Storefront,
+                seleccionado = pantalla in listOf(
+                    "tiendas",
+                    "tienda",
+                    "productos",
+                    "mesExcel",
+                    "excelProductos",
+                    "excelOriginal",
+                    "detalle",
+                ),
+                onClick = onTiendas,
+            )
+            AdminDrawerItem(
+                titulo = "Excel",
+                icono = Icons.Outlined.UploadFile,
+                seleccionado = pantalla in listOf("excel", "importar", "importacion"),
+                onClick = onExcel,
+            )
+            AdminDrawerItem(
+                titulo = "Usuarios",
+                icono = Icons.Outlined.ManageAccounts,
+                seleccionado = pantalla == "usuarios",
+                onClick = onUsuarios,
+            )
+            AdminDrawerItem(
+                titulo = "Reportes",
+                icono = Icons.Outlined.Assessment,
+                seleccionado = pantalla in listOf(
+                    "reportes",
+                    "reportesMes",
+                    "reporteComparativo",
+                ),
+                onClick = onReportes,
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Button(
+                onClick = onImportar,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp)
+                    .height(48.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.CloudUpload,
+                    contentDescription = null,
+                    modifier = Modifier.size(19.dp),
+                )
+                Spacer(modifier = Modifier.width(7.dp))
+                Text("Subir Excel")
+            }
+
+            Spacer(modifier = Modifier.weight(1f))
+
+            OutlinedButton(
+                onClick = onSalir,
+                shape = RoundedCornerShape(50),
+                border = BorderStroke(
+                    1.dp,
+                    MaterialTheme.colorScheme.error.copy(alpha = 0.55f),
+                ),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = MaterialTheme.colorScheme.error,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .height(46.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Logout,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Cerrar sesión", fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminDrawerItem(
+    titulo: String,
+    icono: ImageVector,
+    seleccionado: Boolean,
+    onClick: () -> Unit,
+) {
+    NavigationDrawerItem(
+        label = {
+            Text(
+                text = titulo,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = if (seleccionado) FontWeight.SemiBold else FontWeight.Normal,
+            )
+        },
+        icon = {
+            Icon(
+                imageVector = icono,
+                contentDescription = null,
+            )
+        },
+        selected = seleccionado,
+        onClick = onClick,
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+        shape = RoundedCornerShape(12.dp),
+        colors = NavigationDrawerItemDefaults.colors(
+            selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedTextColor = MaterialTheme.colorScheme.onPrimary,
+            selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+            unselectedContainerColor = Color.Transparent,
+            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        ),
+    )
+}
+
+@Composable
+private fun CabeceraAdmin(
+    onVolver: (() -> Unit)?,
+    onAbrirCajon: () -> Unit,
+    onRefrescar: () -> Unit,
+    onSalir: () -> Unit,
+) {
+    Surface(
+        color = GrafitoProfundo,
+    ) {
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onAbrirCajon) {
+                    Icon(
+                        imageVector = Icons.Filled.Menu,
+                        contentDescription = "Abrir menú",
+                    )
+                }
+
+                if (onVolver != null) {
+                    IconButton(onClick = onVolver) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Volver",
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.weight(1f))
+
+                IconButton(onClick = onRefrescar) {
+                    Icon(Icons.Outlined.Refresh, contentDescription = "Actualizar")
+                }
+                IconButton(onClick = onSalir) {
+                    Icon(Icons.Outlined.Logout, contentDescription = "Salir")
+                }
+            }
+
+            HorizontalDivider(
+                thickness = 1.dp,
+                color = Plata.copy(alpha = 0.32f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun BarraSubirExcelAdmin(onClick: () -> Unit) {
+    Surface(color = GrafitoProfundo) {
+        Column {
+            Button(
+                onClick = onClick,
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Grafito,
+                    contentColor = PlataClara,
+                ),
+                border = BorderStroke(
+                    1.dp,
+                    Plata.copy(alpha = 0.35f),
+                ),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .heightIn(min = 54.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .background(
+                            MaterialTheme.colorScheme.primaryContainer,
+                            CircleShape,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.CloudUpload,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Subir Excel",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = "Toca para elegir tienda y archivo",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            HorizontalDivider(
+                thickness = 1.dp,
+                color = Plata.copy(alpha = 0.20f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun BarraAdmin(
+    pantalla: String,
+    onInicio: () -> Unit,
+    onTiendas: () -> Unit,
+    onUsuarios: () -> Unit,
+    onReportes: () -> Unit,
+) {
+    Surface(color = GrafitoProfundo) {
+        Column {
+            HorizontalDivider(
+                thickness = 1.dp,
+                color = Plata.copy(alpha = 0.32f),
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(vertical = 5.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+            ItemBarraAdmin(
+                titulo = "Inicio",
+                icono = Icons.Outlined.Home,
+                seleccionado = pantalla == "inicio",
+                modifier = Modifier.weight(1f),
+                onClick = onInicio,
+            )
+            ItemBarraAdmin(
+                titulo = "Tiendas",
+                icono = Icons.Outlined.Storefront,
+                seleccionado = pantalla in listOf(
+                    "tiendas",
+                    "tienda",
+                    "productos",
+                    "mesExcel",
+                    "excelProductos",
+                    "excelOriginal",
+                    "detalle",
+                ),
+                modifier = Modifier.weight(1f),
+                onClick = onTiendas,
+            )
+            ItemBarraAdmin(
+                titulo = "Usuarios",
+                icono = Icons.Outlined.ManageAccounts,
+                seleccionado = pantalla == "usuarios",
+                modifier = Modifier.weight(1f),
+                onClick = onUsuarios,
+            )
+            ItemBarraAdmin(
+                titulo = "Reportes",
+                icono = Icons.Outlined.Assessment,
+                seleccionado = pantalla in listOf(
+                    "reportes",
+                    "reportesMes",
+                    "reporteComparativo",
+                ),
+                modifier = Modifier.weight(1f),
+                onClick = onReportes,
+            )
+        }
+    }
+    }
+}
+
+@Composable
+private fun ItemBarraAdmin(
+    titulo: String,
+    icono: ImageVector,
+    seleccionado: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val color by animateColorAsState(
+        targetValue = if (seleccionado) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        label = "colorNavAdmin",
+    )
+    val fondo by animateColorAsState(
+        targetValue = if (seleccionado) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+        } else {
+            Color.Transparent
+        },
+        label = "fondoNavAdmin",
+    )
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
+            .padding(horizontal = 3.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(fondo)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 5.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .width(22.dp)
+                .height(3.dp)
+                .background(
+                    if (seleccionado) MaterialTheme.colorScheme.primary else Color.Transparent,
+                    RoundedCornerShape(50),
+                ),
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Icon(
+            imageVector = icono,
+            contentDescription = titulo,
+            tint = color,
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(modifier = Modifier.height(3.dp))
+        Text(
+            text = titulo,
+            style = MaterialTheme.typography.labelSmall,
+            color = color,
+            fontWeight = if (seleccionado) FontWeight.Bold else FontWeight.Normal,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun AdminInicio(
+    resumen: ResumenAdmin?,
+    cargando: Boolean,
+    error: String?,
+    onTienda: (String) -> Unit,
+    onTiendas: () -> Unit,
+    onUsuarios: () -> Unit,
+    onReportes: () -> Unit,
+) {
+    val tiendas = remember(resumen) { tiendasAdmin(resumen) }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (cargando && resumen == null) {
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(160.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator()
+                }
+            }
+        }
+
+        error?.let { mensaje ->
+            item {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                ) {
+                    Text(
+                        text = mensaje,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(12.dp),
+                    )
+                }
+            }
+        }
+
+        resumen?.let { datos ->
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TarjetaImportanteAdmin(
+                        titulo = "Productos",
+                        valor = datos.totales.productos.toString(),
+                        detalle = "${datos.totales.tiendas} tiendas",
+                        icono = Icons.Outlined.Inventory2,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TarjetaImportanteAdmin(
+                        titulo = "Usuarios",
+                        valor = (datos.totales.usuarios + datos.totales.admins).toString(),
+                        detalle = "${datos.totales.admins} admin · ${datos.totales.tiendas} tiendas",
+                        icono = Icons.Outlined.People,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            item {
+                TarjetaInventarioAdmin(totales = datos.totales)
+            }
+
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BotonAccion(
+                        texto = "Tiendas",
+                        icono = Icons.Outlined.Storefront,
+                        onClick = onTiendas,
+                        modifier = Modifier.weight(1f),
+                    )
+                    BotonAccion(
+                        texto = "Usuarios",
+                        icono = Icons.Outlined.ManageAccounts,
+                        onClick = onUsuarios,
+                        modifier = Modifier.weight(1f),
+                    )
+                    BotonAccion(
+                        texto = "Reportes",
+                        icono = Icons.Outlined.Assessment,
+                        onClick = onReportes,
+                        color = Color(0xFFF0A020),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+
+        item {
+            Text(
+                text = "Todas las tiendas",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+
+        itemsLista(tiendas, key = { tienda -> tienda.ciudad }) { tienda ->
+            TarjetaTiendaAdmin(tienda = tienda, onClick = { onTienda(tienda.ciudad) })
+        }
+    }
+}
+
+@Composable
+private fun TarjetaImportanteAdmin(
+    titulo: String,
+    valor: String,
+    detalle: String,
+    icono: ImageVector,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = Grafito,
+        modifier = modifier.border(
+            1.dp,
+            Plata.copy(alpha = 0.20f),
+            RoundedCornerShape(18.dp),
+        ),
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = icono,
+                    contentDescription = null,
+                    tint = color,
+                    modifier = Modifier.size(19.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = titulo,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = valor,
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = color,
+            )
+            Text(
+                text = detalle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TarjetaInventarioAdmin(totales: TotalesAdmin) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = Grafito,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(
+                1.dp,
+                Plata.copy(alpha = 0.20f),
+                RoundedCornerShape(18.dp),
+            ),
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Outlined.Inventory2,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(19.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Inventario",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "${totales.importaciones} Excel · ${totales.escaneadosHoy} hoy",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                DatoInventarioAdmin(
+                    titulo = "Inicial",
+                    valor = totales.stockInicial,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                DatoInventarioAdmin(
+                    titulo = "Actual",
+                    valor = totales.stockActual,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f),
+                )
+                DatoInventarioAdmin(
+                    titulo = "Faltan",
+                    valor = totales.faltantes,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.weight(1f),
+                )
+                DatoInventarioAdmin(
+                    titulo = "Exceden",
+                    valor = totales.sobrantes,
+                    color = Color(0xFFF0A020),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DatoInventarioAdmin(
+    titulo: String,
+    valor: Int,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        Text(
+            text = titulo,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+        Text(
+            text = valor.toString(),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = color,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun TarjetaMetricaAdmin(
+    titulo: String,
+    valor: String,
+    icono: ImageVector,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = modifier.border(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant,
+            RoundedCornerShape(16.dp),
+        ),
+    ) {
+        Column(modifier = Modifier.padding(13.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = icono,
+                    contentDescription = null,
+                    tint = color,
+                    modifier = Modifier.size(19.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = titulo,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = valor,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = color,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TarjetaTiendaAdmin(
+    tienda: TiendaAdmin,
+    onClick: () -> Unit,
+) {
+    val alerta = tienda.faltantes > 0
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .border(
+                1.dp,
+                if (alerta) {
+                    MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
+                } else {
+                    MaterialTheme.colorScheme.outlineVariant
+                },
+                RoundedCornerShape(16.dp),
+            ),
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .background(
+                        MaterialTheme.colorScheme.primaryContainer,
+                        RoundedCornerShape(13.dp),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Storefront,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+
+            Spacer(modifier = Modifier.width(11.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = tienda.ciudad,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "${tienda.productos} productos · ${tienda.usuarios} usuarios",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "Actual ${tienda.stockActual} · Inicial ${tienda.stockInicial}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+
+            Column(horizontalAlignment = Alignment.End) {
+                if (alerta) {
+                    Text(
+                        text = "${tienda.faltantes} faltan",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                if (tienda.sobrantes > 0 || tienda.nuevos > 0) {
+                    Text(
+                        text = "${tienda.sobrantes} excedentes",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFFF0A020),
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminTiendas(
+    tiendas: List<TiendaAdmin>,
+    cargando: Boolean,
+    onTienda: (String) -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item {
+            Text(
+                text = "Tiendas",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 2.dp),
+            )
+        }
+
+        if (cargando && tiendas.isEmpty()) {
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(160.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator()
+                }
+            }
+        }
+
+        itemsLista(tiendas, key = { tienda -> tienda.ciudad }) { tienda ->
+            TarjetaTiendaAdmin(tienda = tienda, onClick = { onTienda(tienda.ciudad) })
+        }
+    }
+}
+
+private data class MesExcelAdmin(
+    val clave: String,
+    val etiqueta: String,
+    val importaciones: List<ImportacionAdmin>,
+)
+
+private fun mesesAdmin(importaciones: List<ImportacionAdmin>): List<MesExcelAdmin> {
+    return importaciones
+        .groupBy { importacion -> importacion.creadoEn.orEmpty().take(7) }
+        .map { (clave, lista) ->
+            MesExcelAdmin(
+                clave = clave,
+                etiqueta = mesAdmin(lista.first().creadoEn)
+                    .replaceFirstChar { letra -> letra.uppercase() },
+                importaciones = lista.sortedByDescending { it.creadoEn.orEmpty() },
+            )
+        }
+        .sortedByDescending { mes -> mes.clave }
+}
+
+@Composable
+private fun AdminTiendaDetalle(
+    importaciones: List<ImportacionAdmin>,
+    ciudad: String,
+    onMes: (String) -> Unit,
+) {
+    val meses = mesesAdmin(
+        importaciones.filter {
+            normalizarCiudadAdmin(it.ciudad) == normalizarCiudadAdmin(ciudad)
+        },
+    )
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (meses.isEmpty()) {
+            item {
+                AdminVacio("Esta tienda todavía no tiene Excel subidos.")
+            }
+        } else {
+            itemsLista(meses, key = { mes -> mes.clave }) { mes ->
+                TarjetaMesExcel(
+                    mes = mes,
+                    onClick = { onMes(mes.clave) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TarjetaMesExcel(
+    mes: MesExcelAdmin,
+    etiqueta: String? = null,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = Grafito,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .border(
+                1.dp,
+                Plata.copy(alpha = 0.20f),
+                RoundedCornerShape(16.dp),
+            ),
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .background(
+                        MaterialTheme.colorScheme.secondaryContainer,
+                        RoundedCornerShape(12.dp),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Folder,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(23.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(11.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = mes.etiqueta,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = etiqueta ?: "${mes.importaciones.size} Excel subido(s)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AdminMesExcel(
+    ciudad: String,
+    mes: MesExcelAdmin,
+    onExcelSubido: (ImportacionAdmin) -> Unit,
+    onExcelNuevo: () -> Unit,
+    onRecargar: () -> Unit,
+) {
+    val alcance = rememberCoroutineScope()
+    var productosNuevos by remember { mutableStateOf<List<Producto>>(emptyList()) }
+    var cargandoNuevos by remember { mutableStateOf(true) }
+    var recargaNuevos by remember { mutableStateOf(0) }
+    var eliminarSubido by remember { mutableStateOf<ImportacionAdmin?>(null) }
+    var eliminarNuevo by remember { mutableStateOf(false) }
+    var eliminando by remember { mutableStateOf(false) }
+    var errorEliminar by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(ciudad, mes.clave, recargaNuevos) {
+        cargandoNuevos = true
+        productosNuevos = runCatching {
+            ApiCliente.productos(ciudad = ciudad, soloNuevos = true)
+        }.getOrDefault(emptyList())
+        cargandoNuevos = false
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        errorEliminar?.let { mensaje ->
+            item {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                ) {
+                    Text(
+                        text = mensaje,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(12.dp),
+                    )
+                }
+            }
+        }
+
+        item {
+            Text(
+                text = mes.etiqueta,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+
+        itemsLista(mes.importaciones, key = { importacion -> "subido-${importacion.id}" }) { importacion ->
+            TarjetaExcelAdmin(
+                titulo = "Excel subido",
+                subtitulo = "${importacion.archivo} · ${fechaProducto(importacion.creadoEn)}",
+                productos = importacion.productos,
+                inicial = null,
+                actual = null,
+                tipoDescarga = "esperado",
+                importacionIdDescarga = importacion.id,
+                ciudad = ciudad,
+                puedeVer = true,
+                onVer = { onExcelSubido(importacion) },
+                onEliminar = { eliminarSubido = importacion },
+            )
+        }
+
+        item {
+            TarjetaExcelAdmin(
+                titulo = "Excel nuevo",
+                subtitulo = if (cargandoNuevos) {
+                    "Cargando cambios de la tienda..."
+                } else {
+                    "Cambios hechos por la tienda con fotos e IMEI"
+                },
+                productos = productosNuevos.size,
+                inicial = productosNuevos.sumOf { it.cantidad },
+                actual = productosNuevos.sumOf { it.stockActual },
+                tipoDescarga = "nuevo",
+                importacionIdDescarga = null,
+                ciudad = ciudad,
+                puedeVer = true,
+                onVer = onExcelNuevo,
+                onEliminar = { eliminarNuevo = true },
+            )
+        }
+    }
+
+    eliminarSubido?.let { importacion ->
+        DialogoApp(
+            onDismissRequest = { if (!eliminando) eliminarSubido = null },
+            title = { Text("Eliminar Excel subido") },
+            text = {
+                Text(
+                    text = "Se eliminarán el Excel, sus productos, escaneos e imágenes. Esta acción no se puede deshacer.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !eliminando,
+                    onClick = {
+                        eliminando = true
+                        errorEliminar = null
+                        alcance.launch {
+                            try {
+                                ApiCliente.eliminarImportacion(importacion.id)
+                                eliminarSubido = null
+                                recargaNuevos += 1
+                                onRecargar()
+                            } catch (fallo: Exception) {
+                                errorEliminar = fallo.message ?: "No se pudo eliminar el Excel."
+                            } finally {
+                                eliminando = false
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) {
+                    Text("Eliminar todo")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { eliminarSubido = null }, enabled = !eliminando) {
+                    Text("Cancelar")
+                }
+            },
+        )
+    }
+
+    if (eliminarNuevo) {
+        DialogoApp(
+            onDismissRequest = { if (!eliminando) eliminarNuevo = false },
+            title = { Text("Eliminar Excel nuevo") },
+            text = {
+                Text(
+                    text = "Se eliminarán los cambios de la tienda: productos nuevos, IMEI agregados, escaneos, stock actual e imágenes. El Excel subido original se conserva.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !eliminando,
+                    onClick = {
+                        eliminando = true
+                        errorEliminar = null
+                        alcance.launch {
+                            try {
+                                ApiCliente.eliminarNuevoTienda(ciudad)
+                                eliminarNuevo = false
+                                recargaNuevos += 1
+                                onRecargar()
+                            } catch (fallo: Exception) {
+                                errorEliminar = fallo.message
+                                    ?: "No se pudo eliminar el Excel nuevo."
+                            } finally {
+                                eliminando = false
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) {
+                    Text("Eliminar cambios")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { eliminarNuevo = false }, enabled = !eliminando) {
+                    Text("Cancelar")
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun TarjetaExcelAdmin(
+    titulo: String,
+    subtitulo: String,
+    productos: Int,
+    inicial: Int?,
+    actual: Int?,
+    tipoDescarga: String,
+    importacionIdDescarga: String? = null,
+    ciudad: String,
+    puedeVer: Boolean,
+    onVer: () -> Unit,
+    onEliminar: (() -> Unit)? = null,
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = Grafito,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(
+                1.dp,
+                Plata.copy(alpha = 0.20f),
+                RoundedCornerShape(18.dp),
+            ),
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .background(
+                            MaterialTheme.colorScheme.primaryContainer,
+                            RoundedCornerShape(12.dp),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Description,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = titulo,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = subtitulo,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DatoInventarioAdmin(
+                    titulo = "Productos",
+                    valor = productos,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                if (inicial != null) {
+                    DatoInventarioAdmin(
+                        titulo = "Inicial",
+                        valor = inicial,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (actual != null) {
+                    DatoInventarioAdmin(
+                        titulo = "Actual",
+                        valor = actual,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = onVer,
+                    enabled = puedeVer,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(42.dp),
+                ) {
+                    Text("Ver productos")
+                }
+                BotonDescargarExcel(
+                    tipo = tipoDescarga,
+                    ciudad = ciudad,
+                    importacionId = importacionIdDescarga,
+                    habilitado = puedeVer,
+                    modifier = Modifier.weight(1f),
+                )
+                if (onEliminar != null) {
+                    OutlinedButton(
+                        onClick = onEliminar,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.error.copy(alpha = 0.55f),
+                        ),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error,
+                        ),
+                        contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier
+                            .width(44.dp)
+                            .height(42.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Delete,
+                            contentDescription = "Eliminar Excel",
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TarjetaHistorialExcel(
+    importacion: ImportacionAdmin,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = Grafito,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .border(
+                1.dp,
+                Plata.copy(alpha = 0.20f),
+                RoundedCornerShape(14.dp),
+            ),
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(
+                        MaterialTheme.colorScheme.secondaryContainer,
+                        RoundedCornerShape(11.dp),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Description,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(21.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Excel ${mesAdmin(importacion.creadoEn)}",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "${importacion.archivo} · ${fechaProducto(importacion.creadoEn)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "${importacion.productos} productos · ${importacion.totalFilas} filas",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BotonDescargarExcel(
+    tipo: String,
+    ciudad: String,
+    importacionId: String? = null,
+    usarComparativo: Boolean = false,
+    habilitado: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    val contexto = LocalContext.current
+    val alcance = rememberCoroutineScope()
+    var bytes by remember { mutableStateOf<ByteArray?>(null) }
+    var nombreArchivo by remember { mutableStateOf("") }
+    var estado by remember { mutableStateOf("inactivo") }
+    var mensaje by remember { mutableStateOf("") }
+    var dialogo by remember { mutableStateOf(false) }
+    var uriGuardada by remember { mutableStateOf<Uri?>(null) }
+
+    val trabajando = estado == "descargando" || estado == "guardando"
+
+    val selector = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ),
+    ) { uri ->
+        if (uri == null) {
+            estado = "cancelado"
+            mensaje = "No se guardó el archivo."
+            dialogo = true
+        } else {
+            val contenido = bytes
+            if (contenido == null) {
+                estado = "error"
+                mensaje = "No se pudo preparar el archivo."
+                dialogo = true
+            } else {
+                estado = "guardando"
+                mensaje = "Guardando el Excel en el dispositivo..."
+                dialogo = true
+                runCatching {
+                    contexto.contentResolver.openOutputStream(uri)?.use { salida ->
+                        salida.write(contenido)
+                    } ?: error("No se pudo abrir el archivo para guardar.")
+                }.onSuccess {
+                    uriGuardada = uri
+                    estado = "listo"
+                    mensaje = "Excel descargado correctamente."
+                }.onFailure { fallo ->
+                    estado = "error"
+                    mensaje = fallo.message ?: "No se pudo guardar el Excel."
+                }
+            }
+        }
+        bytes = null
+    }
+
+    Column(modifier = modifier) {
+        OutlinedButton(
+            onClick = {
+                dialogo = true
+                estado = "descargando"
+                mensaje = "Generando el Excel..."
+                uriGuardada = null
+
+                alcance.launch {
+                    try {
+                        val contenido = when {
+                            usarComparativo -> ApiCliente.descargarReporteComparativo(
+                                ciudad = ciudad,
+                                importacionId = importacionId.orEmpty(),
+                            )
+                            !importacionId.isNullOrBlank() -> ApiCliente.descargarExcelImportacion(importacionId)
+                            else -> ApiCliente.descargarReporteExcel(tipo, ciudad)
+                        }
+                        bytes = contenido
+                        val fecha = java.text.SimpleDateFormat(
+                            "yyyy-MM-dd",
+                            java.util.Locale.US,
+                        ).format(java.util.Date())
+                        val tienda = ciudad
+                            .replace(' ', '_')
+                            .replace('/', '_')
+                        nombreArchivo = "inventario-$tipo-$tienda-$fecha.xlsx"
+                        estado = "guardando"
+                        mensaje = "Elige la carpeta donde guardar el Excel..."
+                        selector.launch(nombreArchivo)
+                    } catch (fallo: Exception) {
+                        estado = "error"
+                        mensaje = fallo.message ?: "No se pudo descargar el Excel."
+                    }
+                }
+            },
+            enabled = habilitado && !trabajando,
+            shape = RoundedCornerShape(12.dp),
+            contentPadding = PaddingValues(horizontal = 8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(42.dp),
+        ) {
+            if (trabajando) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Descargando...", style = MaterialTheme.typography.labelMedium)
+            } else {
+                Icon(
+                    imageVector = Icons.Outlined.Download,
+                    contentDescription = null,
+                    modifier = Modifier.size(17.dp),
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Descargar", style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
+
+    if (dialogo) {
+        DialogoApp(
+            onDismissRequest = {
+                if (!trabajando) dialogo = false
+            },
+            title = {
+                Text(
+                    when (estado) {
+                        "descargando" -> "Generando Excel"
+                        "guardando" -> "Guardando Excel"
+                        "listo" -> "Excel descargado"
+                        "cancelado" -> "Descarga cancelada"
+                        else -> "No se pudo descargar"
+                    },
+                )
+            },
+            text = {
+                Column {
+                    if (trabajando) {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+
+                    when (estado) {
+                        "listo" -> {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Filled.CheckCircle,
+                                    contentDescription = null,
+                                    tint = Color(0xFF1E8E5A),
+                                    modifier = Modifier.size(26.dp),
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column {
+                                    Text(
+                                        text = mensaje,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    if (nombreArchivo.isNotBlank()) {
+                                        Text(
+                                            text = nombreArchivo,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Puedes abrir la carpeta donde se guardó con el botón de abajo.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+
+                        else -> Text(
+                            text = mensaje,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (estado == "error") {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                when {
+                    estado == "listo" -> {
+                        TextButton(
+                            onClick = {
+                                uriGuardada?.let { abrirCarpetaDescarga(contexto, it) }
+                                dialogo = false
+                            },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Folder,
+                                contentDescription = null,
+                                modifier = Modifier.size(17.dp),
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Abrir carpeta")
+                        }
+                    }
+
+                    trabajando -> {
+                        TextButton(onClick = {}, enabled = false) {
+                            Text("Descargando...")
+                        }
+                    }
+
+                    else -> {
+                        TextButton(onClick = { dialogo = false }) {
+                            Text("Cerrar")
+                        }
+                    }
+                }
+            },
+            dismissButton = if (estado == "listo") {
+                {
+                    TextButton(onClick = { dialogo = false }) {
+                        Text("Cerrar")
+                    }
+                }
+            } else {
+                null
+            },
+        )
+    }
+}
+
+private fun abrirCarpetaDescarga(contexto: Context, uri: Uri) {
+    val mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    val abierto = runCatching {
+        val autoridad = uri.authority ?: return@runCatching false
+        val documento = DocumentsContract.getDocumentId(uri)
+        val padre = documento.substringBeforeLast('/', "")
+        if (padre.isBlank()) return@runCatching false
+        val uriPadre = DocumentsContract.buildDocumentUri(autoridad, padre)
+        contexto.startActivity(
+            Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uriPadre, "vnd.android.document/directory")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+        )
+        true
+    }.getOrDefault(false)
+
+    if (!abierto) {
+        runCatching {
+            contexto.startActivity(
+                Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, mime)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+            )
+        }.onFailure {
+            android.widget.Toast.makeText(
+                contexto,
+                "No se pudo abrir la carpeta. Busca el archivo en Descargas.",
+                android.widget.Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+}
+
+private fun mesAdmin(creadoEn: String?): String {
+    val partes = creadoEn.orEmpty().take(10).split("-")
+    if (partes.size != 3) return "sin fecha"
+    val mes = when (partes[1]) {
+        "01" -> "enero"
+        "02" -> "febrero"
+        "03" -> "marzo"
+        "04" -> "abril"
+        "05" -> "mayo"
+        "06" -> "junio"
+        "07" -> "julio"
+        "08" -> "agosto"
+        "09" -> "septiembre"
+        "10" -> "octubre"
+        "11" -> "noviembre"
+        "12" -> "diciembre"
+        else -> ""
+    }
+    return "$mes ${partes[0]}".trim()
+}
+
+@Composable
+private fun AdminExcelOriginal(
+    importacionId: String?,
+    titulo: String,
+) {
+    var productos by remember { mutableStateOf<List<ProductoImportado>>(emptyList()) }
+    var cargando by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(importacionId) {
+        cargando = true
+        error = null
+        try {
+            productos = importacionId?.let { ApiCliente.productosImportacion(it) }.orEmpty()
+        } catch (fallo: Exception) {
+            error = fallo.message ?: "No se pudo cargar el Excel original."
+        } finally {
+            cargando = false
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item {
+            Text(
+                text = titulo,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = "Productos originales tal como se subieron, sin cambios de stock.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        item {
+            BotonDescargarExcel(
+                tipo = "subido",
+                ciudad = "original",
+                importacionId = importacionId,
+                habilitado = importacionId != null,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        when {
+            cargando -> item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(140.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator()
+                }
+            }
+
+            error != null -> item {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                ) {
+                    Text(
+                        text = error ?: "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(12.dp),
+                    )
+                }
+            }
+
+            productos.isEmpty() -> item {
+                AdminVacio("No hay productos en este Excel original.")
+            }
+
+            else -> item {
+                TablaExcelOriginal(productos)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TablaExcelOriginal(productos: List<ProductoImportado>) {
+    val scrollHorizontal = rememberScrollState()
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant,
+                RoundedCornerShape(12.dp),
+            ),
+    ) {
+        Column(
+            modifier = Modifier
+                .horizontalScroll(scrollHorizontal)
+                .width(720.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(GrafitoSuave)
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Producto", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.7f))
+                Text("Código / IMEI", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.2f))
+                Text("Cant.", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, modifier = Modifier.width(46.dp))
+                Text("Categoría", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.9f))
+            }
+
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 520.dp),
+            ) {
+                itemsLista(productos, key = { item -> item.id }) { item ->
+                    HorizontalDivider(
+                        thickness = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = item.producto,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1.7f),
+                        )
+                        Text(
+                            text = item.codigo,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1.2f),
+                        )
+                        Text(
+                            text = item.cantidad.toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.width(46.dp),
+                        )
+                        Text(
+                            text = item.categoria,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(0.9f),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminExcelProductos(
+    ciudad: String,
+    importacionId: String?,
+    soloNuevos: Boolean,
+    titulo: String,
+    onCategoria: (Seccion) -> Unit,
+) {
+    var productos by remember { mutableStateOf<List<Producto>>(emptyList()) }
+    var cargando by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(ciudad, importacionId, soloNuevos) {
+        cargando = true
+        error = null
+        try {
+            productos = ApiCliente.productos(
+                ciudad = ciudad,
+                importacionId = importacionId,
+                soloNuevos = soloNuevos,
+            )
+        } catch (fallo: Exception) {
+            error = fallo.message ?: "No se pudieron cargar los productos del Excel."
+        } finally {
+            cargando = false
+        }
+    }
+
+    val inicial = productos.sumOf { it.cantidad }
+    val actual = productos.sumOf { it.stockActual }
+    val tipoDescarga = if (soloNuevos) "nuevo" else "actual"
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item {
+            Text(
+                text = titulo,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TarjetaMetricaAdmin(
+                    titulo = "Productos",
+                    valor = productos.size.toString(),
+                    icono = Icons.Outlined.Inventory2,
+                    modifier = Modifier.weight(1f),
+                )
+                TarjetaMetricaAdmin(
+                    titulo = "Inicial",
+                    valor = inicial.toString(),
+                    icono = Icons.Outlined.Description,
+                    modifier = Modifier.weight(1f),
+                )
+                TarjetaMetricaAdmin(
+                    titulo = "Actual",
+                    valor = actual.toString(),
+                    icono = Icons.Outlined.TrendingUp,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+
+        item {
+            BotonDescargarExcel(
+                tipo = tipoDescarga,
+                ciudad = ciudad,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        item {
+            Text(
+                text = "Productos por categoría",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+
+        if (cargando) {
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(140.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator()
+                }
+            }
+        }
+
+        error?.let { mensaje ->
+            item {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                ) {
+                    Text(
+                        text = mensaje,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(12.dp),
+                    )
+                }
+            }
+        }
+
+        itemsLista(Seccion.entries, key = { seccion -> "excel-${seccion.name}" }) { seccion ->
+            val delGrupo = productos.filter { producto ->
+                normalizarCiudadAdmin(producto.categoria) == normalizarCiudadAdmin(seccion.titulo)
+            }
+            TarjetaCategoriaAdmin(
+                seccion = seccion,
+                categoria = CategoriaAdmin(
+                    categoria = seccion.titulo,
+                    productos = delGrupo.size,
+                    stockInicial = delGrupo.sumOf { it.cantidad },
+                    stockActual = delGrupo.sumOf { it.stockActual },
+                    faltantes = delGrupo.sumOf { maxOf(it.cantidad - it.stockActual, 0) },
+                    sobrantes = delGrupo.sumOf { maxOf(it.stockActual - it.cantidad, 0) },
+                    nuevos = delGrupo.count { it.stockActual > it.cantidad && it.cantidad == 0 },
+                ),
+                onClick = { onCategoria(seccion) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun TarjetaCategoriaAdmin(
+    seccion: Seccion,
+    categoria: CategoriaAdmin,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant,
+                RoundedCornerShape(14.dp),
+            ),
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .background(
+                        MaterialTheme.colorScheme.secondaryContainer,
+                        RoundedCornerShape(12.dp),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = seccion.icono,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(11.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = seccion.titulo,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "${categoria.productos} productos · Actual ${categoria.stockActual} / Inicial ${categoria.stockInicial}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AdminExcel(
+    tiendas: List<TiendaAdmin>,
+    importaciones: List<ImportacionAdmin>,
+    onImportacion: (String) -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item {
+            Text(
+                text = "Excel actual por tienda",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+
+        itemsLista(tiendas, key = { tienda -> "tienda-${tienda.ciudad}" }) { tienda ->
+            val actual = importaciones.firstOrNull {
+                normalizarCiudadAdmin(it.ciudad) == normalizarCiudadAdmin(tienda.ciudad)
+            }
+
+            if (actual == null) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Description,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(modifier = Modifier.width(9.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = tienda.ciudad,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = "Sin Excel cargado",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            } else {
+                TarjetaImportacionAdmin(
+                    importacion = actual,
+                    onClick = { onImportacion(actual.id) },
+                )
+            }
+        }
+
+        item {
+            Text(
+                text = "Todas las cargas",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+
+        if (importaciones.isEmpty()) {
+            item {
+                AdminVacio("Todavía no hay Excel subidos.")
+            }
+        }
+
+        itemsLista(importaciones, key = { importacion -> "importacion-${importacion.id}" }) { importacion ->
+            TarjetaImportacionAdmin(
+                importacion = importacion,
+                onClick = { onImportacion(importacion.id) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun TarjetaImportacionAdmin(
+    importacion: ImportacionAdmin,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant,
+                RoundedCornerShape(14.dp),
+            ),
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .background(
+                        MaterialTheme.colorScheme.primaryContainer,
+                        RoundedCornerShape(12.dp),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Description,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = importacion.archivo,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "${importacion.ciudad.orEmpty().ifBlank { "Sin tienda" }} · ${fechaProducto(importacion.creadoEn)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "${importacion.productos} productos · ${importacion.totalFilas} filas · ${importacion.errores} errores",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AdminImportacionDetalle(
+    importacion: ImportacionAdmin,
+    onVerTienda: (String) -> Unit,
+    onImportar: () -> Unit,
+    onEliminada: () -> Unit,
+) {
+    val alcance = rememberCoroutineScope()
+    var eliminando by remember { mutableStateOf(false) }
+    var confirmar by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.border(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant,
+                RoundedCornerShape(18.dp),
+            ),
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = importacion.archivo,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = importacion.ciudad.orEmpty().ifBlank { "Sin tienda" },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                DatoDetalle("Categoría", importacion.categoria.ifBlank { "General" })
+                DatoDetalle("Registrado", fechaProducto(importacion.creadoEn))
+                DatoDetalle("Filas del Excel", importacion.totalFilas.toString())
+                DatoDetalle("Productos creados", importacion.creados.toString())
+                DatoDetalle("Productos actualizados", importacion.actualizados.toString())
+                DatoDetalle("Productos en esta carga", importacion.productos.toString())
+                DatoDetalle("Errores", importacion.errores.toString())
+            }
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BotonAccion(
+                texto = "Ver tienda",
+                icono = Icons.Outlined.Storefront,
+                onClick = {
+                    importacion.ciudad?.takeIf { it.isNotBlank() }?.let(onVerTienda)
+                },
+                modifier = Modifier.weight(1f),
+            )
+            BotonAccion(
+                texto = "Subir nuevo",
+                icono = Icons.Outlined.CloudUpload,
+                onClick = onImportar,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        BotonAccion(
+            texto = "Eliminar carga",
+            icono = Icons.Outlined.Delete,
+            onClick = { confirmar = true },
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        error?.let { mensaje ->
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.errorContainer,
+            ) {
+                Text(
+                    text = mensaje,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.padding(12.dp),
+                )
+            }
+        }
+
+        Text(
+            text = "Eliminar la carga también elimina los productos que se crearon con ese Excel.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+
+    if (confirmar) {
+        DialogoApp(
+            onDismissRequest = { if (!eliminando) confirmar = false },
+            title = { Text("Eliminar carga") },
+            text = {
+                Text(
+                    text = "¿Eliminar ${importacion.archivo} y sus productos de ${importacion.ciudad.orEmpty().ifBlank { "esta tienda" }}?",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !eliminando,
+                    onClick = {
+                        eliminando = true
+                        error = null
+                        alcance.launch {
+                            try {
+                                ApiCliente.eliminarImportacion(importacion.id)
+                                confirmar = false
+                                onEliminada()
+                            } catch (fallo: Exception) {
+                                error = fallo.message ?: "No se pudo eliminar la carga."
+                            } finally {
+                                eliminando = false
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) {
+                    Text("Eliminar")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !eliminando,
+                    onClick = { confirmar = false },
+                ) {
+                    Text("Cancelar")
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun AdminReportes(
+    ciudadInicial: String,
+    onVerProducto: (String) -> Unit,
+) {
+    var ciudad by rememberSaveable { mutableStateOf(ciudadInicial) }
+    var comparacion by remember { mutableStateOf<ComparacionAdmin?>(null) }
+    var cargando by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var recarga by remember { mutableStateOf(0) }
+    var soloDiferencias by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(ciudad, recarga) {
+        cargando = true
+        error = null
+        try {
+            comparacion = ApiCliente.comparacionAdmin(ciudad.takeIf { it.isNotBlank() })
+        } catch (fallo: Exception) {
+            error = fallo.message ?: "No se pudo cargar el reporte."
+            comparacion = null
+        } finally {
+            cargando = false
+        }
+    }
+
+    val filas = remember(comparacion) {
+        val base = comparacion?.esperado.orEmpty()
+        val ids = base.map { fila -> fila.productoId }.toSet()
+        val extras = comparacion?.encontrado.orEmpty().filter { fila ->
+            fila.productoId !in ids
+        }
+        base + extras
+    }
+
+    val visibles = remember(filas, soloDiferencias) {
+        if (soloDiferencias) {
+            filas.filter { fila -> estadoReporteAdmin(fila) != "ENCONTRADO" }
+        } else {
+            filas
+        }
+    }
+
+    val inicial = filas.sumOf { it.inicial }
+    val actual = filas.sumOf { it.actual }
+    val faltantes = filas.sumOf { maxOf(it.inicial - it.actual, 0) }
+    val sobrantes = filas.sumOf { maxOf(it.actual - it.inicial, 0) }
+    val nuevos = filas.count { it.estado.contains("NUEVO", ignoreCase = true) }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item {
+            SelectFiltro(
+                etiqueta = "Tienda",
+                valor = ciudad,
+                opciones = buildList {
+                    add("" to "Todas las tiendas")
+                    TIENDAS.forEach { tienda -> add(tienda to tienda) }
+                },
+                icono = Icons.Outlined.LocationOn,
+                color = ColorCiudadFiltro,
+                onSeleccion = { ciudad = it },
+            )
+        }
+
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TarjetaMetricaAdmin(
+                    titulo = "Inicial",
+                    valor = inicial.toString(),
+                    icono = Icons.Outlined.Description,
+                    modifier = Modifier.weight(1f),
+                )
+                TarjetaMetricaAdmin(
+                    titulo = "Actual",
+                    valor = actual.toString(),
+                    icono = Icons.Outlined.Inventory2,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TarjetaMetricaAdmin(
+                    titulo = "Faltantes",
+                    valor = faltantes.toString(),
+                    icono = Icons.Outlined.TrendingDown,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.weight(1f),
+                )
+                TarjetaMetricaAdmin(
+                    titulo = "Exceden",
+                    valor = sobrantes.toString(),
+                    icono = Icons.Outlined.TrendingUp,
+                    color = Color(0xFFF0A020),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                FilterChip(
+                    selected = soloDiferencias,
+                    onClick = { soloDiferencias = !soloDiferencias },
+                    label = { Text("Solo diferencias") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.Warning,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                Text(
+                    text = "$nuevos nuevos",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        when {
+            cargando -> item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(160.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator()
+                }
+            }
+
+            error != null -> item {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                ) {
+                    Text(
+                        text = error ?: "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(12.dp),
+                    )
+                }
+            }
+
+            visibles.isEmpty() -> item {
+                AdminVacio("No hay diferencias para esta tienda.")
+            }
+
+            else -> itemsLista(visibles, key = { fila -> "${fila.productoId}-${fila.codigo}" }) { fila ->
+                FilaReporteAdmin(
+                    fila = fila,
+                    onClick = { onVerProducto(fila.productoId) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminReportesTiendas(
+    tiendas: List<TiendaAdmin>,
+    importaciones: List<ImportacionAdmin>,
+    onTienda: (String) -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+        item {
+            Text(
+                text = "Reportes",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 2.dp),
+            )
+        }
+
+        itemsLista(tiendas, key = { tienda -> "reporte-${tienda.ciudad}" }) { tienda ->
+            val meses = mesesAdmin(
+                importaciones.filter {
+                    normalizarCiudadAdmin(it.ciudad) == normalizarCiudadAdmin(tienda.ciudad)
+                },
+            )
+            TarjetaReporteTienda(
+                tienda = tienda,
+                meses = meses.size,
+                exceles = meses.sumOf { it.importaciones.size },
+                onClick = { onTienda(tienda.ciudad) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun TarjetaReporteTienda(
+    tienda: TiendaAdmin,
+    meses: Int,
+    exceles: Int,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = Grafito,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .border(
+                1.dp,
+                Plata.copy(alpha = 0.20f),
+                RoundedCornerShape(16.dp),
+            ),
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .background(
+                        MaterialTheme.colorScheme.primaryContainer,
+                        RoundedCornerShape(12.dp),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Storefront,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(23.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(11.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = tienda.ciudad,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "$meses mes(es) · $exceles Excel",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AdminReportesMeses(
+    ciudad: String,
+    importaciones: List<ImportacionAdmin>,
+    onMes: (MesExcelAdmin) -> Unit,
+) {
+    val meses = mesesAdmin(
+        importaciones.filter {
+            normalizarCiudadAdmin(it.ciudad) == normalizarCiudadAdmin(ciudad)
+        },
+    )
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+        item {
+            Text(
+                text = ciudad,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+
+        if (meses.isEmpty()) {
+            item {
+                AdminVacio("Esta tienda todavía no tiene Excel para comparar.")
+            }
+        } else {
+            itemsLista(meses, key = { mes -> "reporte-mes-${mes.clave}" }) { mes ->
+                TarjetaMesExcel(
+                    mes = mes,
+                    etiqueta = "${mes.importaciones.size} comparativo(s)",
+                    onClick = { onMes(mes) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminReporteComparativo(
+    ciudad: String,
+    importacionId: String?,
+    importaciones: List<ImportacionAdmin>,
+) {
+    var original by remember { mutableStateOf<List<ProductoImportado>>(emptyList()) }
+    var nuevos by remember { mutableStateOf<List<Producto>>(emptyList()) }
+    var cargando by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    val importacion = importaciones.firstOrNull { it.id == importacionId }
+
+    LaunchedEffect(importacionId, ciudad) {
+        cargando = true
+        error = null
+        try {
+            original = importacionId
+                ?.let { ApiCliente.productosImportacion(it) }
+                .orEmpty()
+            nuevos = ApiCliente.productos(
+                ciudad = ciudad,
+                soloNuevos = true,
+            )
+        } catch (fallo: Exception) {
+            error = fallo.message ?: "No se pudo cargar el comparativo."
+        } finally {
+            cargando = false
+        }
+    }
+
+    val codigosOriginal = remember(original) {
+        original.map { it.codigo.trim().uppercase() }.toSet()
+    }
+    val codigosNuevo = remember(nuevos) {
+        nuevos.map { it.codigo.trim().uppercase() }.toSet()
+    }
+    val faltantes = remember(original, codigosNuevo) {
+        original.filter { it.codigo.trim().uppercase() !in codigosNuevo }
+    }
+    val extras = remember(nuevos, codigosOriginal) {
+        nuevos.filter { it.codigo.trim().uppercase() !in codigosOriginal }
+    }
+    val coinciden = original.size - faltantes.size
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item {
+            Text(
+                text = "Comparativo · ${mesAdmin(importacion?.creadoEn).replaceFirstChar { it.uppercase() }}",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = ciudad,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        item {
+            BotonDescargarExcel(
+                tipo = "comparativo",
+                ciudad = ciudad,
+                importacionId = importacionId,
+                usarComparativo = true,
+                habilitado = importacionId != null && !cargando,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        if (cargando) {
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(150.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator()
+                }
+            }
+        }
+
+        error?.let { mensaje ->
+            item {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                ) {
+                    Text(
+                        text = mensaje,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(12.dp),
+                    )
+                }
+            }
+        }
+
+        if (!cargando && error == null) {
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TarjetaMetricaAdmin(
+                        titulo = "Excel subido",
+                        valor = original.size.toString(),
+                        icono = Icons.Outlined.Description,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TarjetaMetricaAdmin(
+                        titulo = "Excel nuevo",
+                        valor = nuevos.size.toString(),
+                        icono = Icons.Outlined.UploadFile,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TarjetaMetricaAdmin(
+                        titulo = "Coinciden",
+                        valor = coinciden.toString(),
+                        icono = Icons.Filled.CheckCircle,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TarjetaMetricaAdmin(
+                        titulo = "Faltan",
+                        valor = faltantes.size.toString(),
+                        icono = Icons.Outlined.TrendingDown,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TarjetaMetricaAdmin(
+                        titulo = "Nuevos",
+                        valor = extras.size.toString(),
+                        icono = Icons.Outlined.Warning,
+                        color = Color(0xFFF0A020),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            item {
+                GraficoComparativo(
+                    valores = listOf(
+                        "Subido" to original.size,
+                        "Nuevo" to nuevos.size,
+                        "Coinciden" to coinciden,
+                        "Faltan" to faltantes.size,
+                        "Nuevos" to extras.size,
+                    ),
+                )
+            }
+
+            item {
+                Text(
+                    text = "Faltan del Excel subido",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+
+            if (faltantes.isEmpty()) {
+                item { AdminVacio("No faltan productos del Excel subido.") }
+            } else {
+                itemsLista(faltantes, key = { item -> "falta-${item.id}" }) { item ->
+                    FilaDiferenciaReporte(
+                        etiqueta = "FALTA",
+                        producto = item.producto,
+                        codigo = item.codigo,
+                        categoria = item.categoria,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+
+            item {
+                Text(
+                    text = "Nuevos en la tienda",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+
+            if (extras.isEmpty()) {
+                item { AdminVacio("No hay productos nuevos en la tienda.") }
+            } else {
+                itemsLista(extras, key = { item -> "nuevo-${item.id}" }) { item ->
+                    FilaDiferenciaReporte(
+                        etiqueta = "NUEVO",
+                        producto = item.producto,
+                        codigo = item.codigo,
+                        categoria = item.categoria,
+                        color = Color(0xFFF0A020),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GraficoComparativo(valores: List<Pair<String, Int>>) {
+    val maximo = (valores.maxOfOrNull { it.second } ?: 0).coerceAtLeast(1)
+    val colores = listOf(
+        MaterialTheme.colorScheme.primary,
+        MaterialTheme.colorScheme.secondary,
+        Color(0xFF1E8E5A),
+        MaterialTheme.colorScheme.error,
+        Color(0xFFF0A020),
+    )
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = Grafito,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(
+                1.dp,
+                Plata.copy(alpha = 0.20f),
+                RoundedCornerShape(16.dp),
+            ),
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(
+                text = "Resumen visual",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+
+            valores.forEachIndexed { indice, (etiqueta, valor) ->
+                val fraccion = (valor.toFloat() / maximo).coerceIn(
+                    if (valor > 0) 0.04f else 0f,
+                    1f,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = etiqueta,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(82.dp),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(10.dp)
+                            .background(
+                                MaterialTheme.colorScheme.surfaceVariant,
+                                RoundedCornerShape(50),
+                            ),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(fraccion)
+                                .height(10.dp)
+                                .background(
+                                    colores[indice % colores.size],
+                                    RoundedCornerShape(50),
+                                ),
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = valor.toString(),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.width(34.dp),
+                        textAlign = TextAlign.End,
+                    )
+                }
+                Spacer(modifier = Modifier.height(7.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilaDiferenciaReporte(
+    etiqueta: String,
+    producto: String,
+    codigo: String,
+    categoria: String,
+    color: Color,
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant,
+                RoundedCornerShape(12.dp),
+            ),
+    ) {
+        Row(
+            modifier = Modifier.padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = color.copy(alpha = 0.16f),
+            ) {
+                Text(
+                    text = etiqueta,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = color,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(9.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = producto,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "$codigo · $categoria",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilaReporteAdmin(
+    fila: ReporteAdminFila,
+    onClick: () -> Unit,
+) {
+    val estado = estadoReporteAdmin(fila)
+    val color = when (estado) {
+        "FALTANTE" -> MaterialTheme.colorScheme.error
+        "EXCEDE", "PARCIAL", "NUEVO" -> Color(0xFFF0A020)
+        else -> MaterialTheme.colorScheme.primary
+    }
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp)),
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = fila.producto.ifBlank { "Producto sin nombre" },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "${fila.ciudad.orEmpty().ifBlank { "Sin tienda" }} · ${fila.categoria.orEmpty().ifBlank { "Otros" }}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = color.copy(alpha = 0.16f),
+                ) {
+                    Text(
+                        text = estado,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = color,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(7.dp))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "Inicial ${fila.inicial}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "Actual ${fila.actual}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "Código ${fila.codigo}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AdminSubirExcel(
+    ciudadInicial: String,
+    onContinuar: (String) -> Unit,
+) {
+    var ciudad by rememberSaveable(ciudadInicial) {
+        mutableStateOf(
+            ciudadInicial.takeIf { it.isNotBlank() }
+                ?: TIENDAS.firstOrNull().orEmpty(),
+        )
+    }
+    var expandido by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Text(
+            text = "Paso 1 de 2",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.SemiBold,
+        )
+
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = Grafito,
+            modifier = Modifier.border(
+                1.dp,
+                Plata.copy(alpha = 0.20f),
+                RoundedCornerShape(16.dp),
+            ),
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "Elige la tienda",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "El Excel se cargará al inventario de esta tienda.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+
+                ExposedDropdownMenuBox(
+                    expanded = expandido,
+                    onExpandedChange = { expandido = !expandido },
+                ) {
+                    OutlinedTextField(
+                        value = ciudad,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Tienda") },
+                        trailingIcon = {
+                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandido)
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .menuAnchor()
+                            .fillMaxWidth(),
+                    )
+
+                    ExposedDropdownMenu(
+                        expanded = expandido,
+                        onDismissRequest = { expandido = false },
+                    ) {
+                        TIENDAS.forEach { tienda ->
+                            DropdownMenuItem(
+                                text = { Text(tienda) },
+                                onClick = {
+                                    ciudad = tienda
+                                    expandido = false
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Button(
+            onClick = {
+                if (ciudad.isNotBlank()) onContinuar(ciudad)
+            },
+            enabled = ciudad.isNotBlank(),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
+        ) {
+            Text("Siguiente")
+            Spacer(modifier = Modifier.width(7.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                modifier = Modifier.size(19.dp),
+            )
+        }
+
+        Text(
+            text = "En el siguiente paso eliges el archivo y revisas la tabla de productos antes de subirlo.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun AdminUsuarios(
+    usuarioActual: UsuarioSesion,
+    ambito: String?,
+    recargaExterna: Int = 0,
+    onCambiarAmbito: (String?) -> Unit,
+) {
+    val alcance = rememberCoroutineScope()
+    var usuarios by remember { mutableStateOf<List<UsuarioSesion>>(emptyList()) }
+    var cargando by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var recarga by remember { mutableStateOf(0) }
+
+    var usuarioDetalle by remember { mutableStateOf<UsuarioSesion?>(null) }
+    var usuarioEditando by remember { mutableStateOf<UsuarioSesion?>(null) }
+    var usuarioEliminando by remember { mutableStateOf<UsuarioSesion?>(null) }
+    var formularioAbierto by remember { mutableStateOf(false) }
+    var nombre by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var activo by remember { mutableStateOf(true) }
+    var verPassword by remember { mutableStateOf(false) }
+    var guardando by remember { mutableStateOf(false) }
+    var eliminando by remember { mutableStateOf(false) }
+    var errorFormulario by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(recarga, recargaExterna) {
+        cargando = true
+        error = null
+        try {
+            usuarios = ApiCliente.usuarios()
+        } catch (fallo: Exception) {
+            error = fallo.message ?: "No se pudieron cargar los usuarios."
+        } finally {
+            cargando = false
+        }
+    }
+
+    val esAmbitoAdmins = ambito == "admins"
+    val usuariosVisibles = remember(usuarios, ambito) {
+        when {
+            ambito == null -> emptyList()
+            ambito == "admins" -> usuarios.filter { it.rol == "admin" }
+            else -> usuarios.filter {
+                it.rol == "tienda" &&
+                    normalizarCiudadAdmin(it.ciudad) == normalizarCiudadAdmin(ambito)
+            }
+        }
+    }
+
+    fun abrirNuevo() {
+        usuarioEditando = null
+        nombre = ""
+        email = ""
+        password = ""
+        activo = true
+        verPassword = false
+        errorFormulario = null
+        formularioAbierto = true
+    }
+
+    fun abrirEditar(usuario: UsuarioSesion) {
+        usuarioEditando = usuario
+        nombre = usuario.nombre
+        email = usuario.email
+        password = ""
+        activo = usuario.activo
+        verPassword = false
+        errorFormulario = null
+        formularioAbierto = true
+    }
+
+    fun guardar() {
+        val correo = email.trim()
+        val clave = password
+        val rol = if (esAmbitoAdmins) "admin" else "tienda"
+        val ciudad = if (esAmbitoAdmins) "" else ambito.orEmpty()
+
+        val validacion = when {
+            usuarioEditando == null && (correo.isBlank() || !correo.contains("@")) ->
+                "Escribe un correo válido."
+            usuarioEditando == null && clave.length < 6 ->
+                "La contraseña debe tener al menos 6 caracteres."
+            usuarioEditando != null && clave.isNotBlank() && clave.length < 6 ->
+                "La nueva contraseña debe tener al menos 6 caracteres."
+            nombre.isBlank() -> "Escribe el nombre del usuario."
+            !esAmbitoAdmins && ciudad.isBlank() -> "La tienda no es válida."
+            else -> null
+        }
+
+        if (validacion != null) {
+            errorFormulario = validacion
+            return
+        }
+
+        guardando = true
+        errorFormulario = null
+
+        alcance.launch {
+            try {
+                val actual = usuarioEditando
+                if (actual == null) {
+                    ApiCliente.crearUsuario(
+                        email = correo,
+                        nombre = nombre.trim(),
+                        password = clave,
+                        rol = rol,
+                        ciudad = ciudad,
+                    )
+                } else {
+                    ApiCliente.actualizarUsuario(
+                        id = actual.id,
+                        nombre = nombre.trim(),
+                        rol = rol,
+                        ciudad = ciudad,
+                        activo = activo,
+                        password = clave,
+                    )
+                }
+
+                formularioAbierto = false
+                usuarioEditando = null
+                recarga += 1
+            } catch (fallo: Exception) {
+                errorFormulario = fallo.message ?: "No se pudo guardar el usuario."
+            } finally {
+                guardando = false
+            }
+        }
+    }
+
+    when {
+        ambito == null -> {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp),
+            ) {
+                item {
+                    ResumenUsuariosAdmin(
+                        total = usuarios.size,
+                        activos = usuarios.count { it.activo },
+                        admins = usuarios.count { it.rol == "admin" },
+                        tiendas = usuarios.count { it.rol == "tienda" },
+                    )
+                }
+
+                error?.let { mensaje ->
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.errorContainer,
+                        ) {
+                            Text(
+                                text = mensaje,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(12.dp),
+                            )
+                        }
+                    }
+                }
+
+                item {
+                    Text(
+                        text = "Administradores",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+
+                item {
+                    TarjetaCarpetaUsuarios(
+                        titulo = "Admins",
+                        subtitulo = "${usuarios.count { it.rol == "admin" }} usuarios",
+                        icono = Icons.Outlined.ManageAccounts,
+                        acento = Color(0xFFF5C542),
+                        onClick = { onCambiarAmbito("admins") },
+                    )
+                }
+
+                item {
+                    Text(
+                        text = "Tiendas",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+
+                itemsLista(TIENDAS, key = { tienda -> "usuarios-$tienda" }) { tienda ->
+                    val total = usuarios.count {
+                        it.rol == "tienda" &&
+                            normalizarCiudadAdmin(it.ciudad) == normalizarCiudadAdmin(tienda)
+                    }
+
+                    TarjetaCarpetaUsuarios(
+                        titulo = tienda,
+                        subtitulo = "$total usuarios",
+                        icono = Icons.Outlined.Storefront,
+                        onClick = { onCambiarAmbito(tienda) },
+                    )
+                }
+            }
+        }
+
+        else -> {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp),
+            ) {
+                item {
+                    ResumenUsuariosAdmin(
+                        total = usuariosVisibles.size,
+                        activos = usuariosVisibles.count { it.activo },
+                        admins = usuariosVisibles.count { it.rol == "admin" },
+                        tiendas = usuariosVisibles.count { it.rol == "tienda" },
+                    )
+                }
+
+                item {
+                    Button(
+                        onClick = { abrirNuevo() },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.AddCircle,
+                            contentDescription = null,
+                            modifier = Modifier.size(19.dp),
+                        )
+                        Spacer(modifier = Modifier.width(7.dp))
+                        Text(if (esAmbitoAdmins) "Agregar admin" else "Agregar usuario")
+                    }
+                }
+
+                error?.let { mensaje ->
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.errorContainer,
+                        ) {
+                            Text(
+                                text = mensaje,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(12.dp),
+                            )
+                        }
+                    }
+                }
+
+                when {
+                    cargando -> item {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(140.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator()
+                        }
+                    }
+
+                    usuariosVisibles.isEmpty() -> item {
+                        AdminVacio(
+                            if (esAmbitoAdmins) {
+                                "No hay administradores registrados."
+                            } else {
+                                "No hay usuarios en esta tienda."
+                            },
+                        )
+                    }
+
+                    else -> itemsLista(
+                        usuariosVisibles,
+                        key = { usuario -> usuario.id },
+                    ) { usuario ->
+                        val inicial = usuario.nombre.trim().firstOrNull()?.uppercase() ?: "?"
+                        val esActual = usuario.id == usuarioActual.id
+
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.outlineVariant,
+                                    RoundedCornerShape(16.dp),
+                                ),
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(42.dp)
+                                            .background(
+                                                MaterialTheme.colorScheme.primaryContainer,
+                                                CircleShape,
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = inicial,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.width(10.dp))
+
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = usuario.nombre.ifBlank { usuario.email },
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = usuario.email,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = if (usuario.rol == "admin") {
+                                                "Administrador"
+                                            } else {
+                                                usuario.ciudad.orEmpty().ifBlank { "Sin tienda" }
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+
+                                    Text(
+                                        text = if (usuario.activo) "Activo" else "Inactivo",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (usuario.activo) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.error
+                                        },
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(9.dp))
+
+                                FilaAccionesCarpeta(
+                                    onVer = { usuarioDetalle = usuario },
+                                    onEditar = { abrirEditar(usuario) },
+                                    onEliminar = {
+                                        if (esActual) {
+                                            error = "No puedes eliminar tu propio usuario."
+                                        } else {
+                                            usuarioEliminando = usuario
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    usuarioDetalle?.let { usuario ->
+        DialogoApp(
+            onDismissRequest = { usuarioDetalle = null },
+            title = { Text(usuario.nombre.ifBlank { "Usuario" }) },
+            text = {
+                Column {
+                    DatoDetalle("Correo", usuario.email)
+                    DatoDetalle(
+                        "Rol",
+                        if (usuario.rol == "admin") "Administrador" else "Tienda",
+                    )
+                    DatoDetalle(
+                        "Tienda",
+                        usuario.ciudad.orEmpty().ifBlank { "Sin tienda" },
+                    )
+                    DatoDetalle("Estado", if (usuario.activo) "Activo" else "Inactivo")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { usuarioDetalle = null }) {
+                    Text("Cerrar")
+                }
+            },
+        )
+    }
+
+    if (formularioAbierto) {
+        DialogoApp(
+            onDismissRequest = { if (!guardando) formularioAbierto = false },
+            title = {
+                Text(if (usuarioEditando == null) "Nuevo usuario" else "Editar usuario")
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    if (usuarioEditando == null) {
+                        OutlinedTextField(
+                            value = email,
+                            onValueChange = {
+                                email = it
+                                errorFormulario = null
+                            },
+                            label = { Text("Correo") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+
+                    OutlinedTextField(
+                        value = nombre,
+                        onValueChange = {
+                            nombre = it
+                            errorFormulario = null
+                        },
+                        label = { Text("Nombre") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = {
+                            password = it
+                            errorFormulario = null
+                        },
+                        label = {
+                            Text(
+                                if (usuarioEditando == null) {
+                                    "Contraseña"
+                                } else {
+                                    "Nueva contraseña (opcional)"
+                                },
+                            )
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        visualTransformation = if (verPassword) {
+                            VisualTransformation.None
+                        } else {
+                            PasswordVisualTransformation()
+                        },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        trailingIcon = {
+                            IconButton(onClick = { verPassword = !verPassword }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Visibility,
+                                    contentDescription = if (verPassword) {
+                                        "Ocultar contraseña"
+                                    } else {
+                                        "Mostrar contraseña"
+                                    },
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "Usuario activo",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Switch(
+                            checked = activo,
+                            onCheckedChange = { activo = it },
+                            enabled = usuarioEditando?.id != usuarioActual.id,
+                        )
+                    }
+
+                    errorFormulario?.let { mensaje ->
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = mensaje,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !guardando,
+                    onClick = { guardar() },
+                ) {
+                    Text(if (guardando) "Guardando..." else "Guardar")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !guardando,
+                    onClick = { formularioAbierto = false },
+                ) {
+                    Text("Cancelar")
+                }
+            },
+        )
+    }
+
+    usuarioEliminando?.let { usuario ->
+        DialogoApp(
+            onDismissRequest = { if (!eliminando) usuarioEliminando = null },
+            title = { Text("Eliminar usuario") },
+            text = {
+                Text(
+                    text = "¿Eliminar a ${usuario.nombre.ifBlank { usuario.email }}?",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !eliminando,
+                    onClick = {
+                        eliminando = true
+                        error = null
+                        alcance.launch {
+                            try {
+                                ApiCliente.eliminarUsuario(usuario.id)
+                                usuarioEliminando = null
+                                recarga += 1
+                            } catch (fallo: Exception) {
+                                error = fallo.message ?: "No se pudo eliminar el usuario."
+                            } finally {
+                                eliminando = false
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) {
+                    Text("Eliminar")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !eliminando,
+                    onClick = { usuarioEliminando = null },
+                ) {
+                    Text("Cancelar")
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun ResumenUsuariosAdmin(
+    total: Int,
+    activos: Int,
+    admins: Int,
+    tiendas: Int,
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .background(
+                        MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.10f),
+                        CircleShape,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.People,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Usuarios",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+                Text(
+                    text = "$total registrados · $activos activos",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
+                )
+                Spacer(modifier = Modifier.height(5.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.10f),
+                    ) {
+                        Text(
+                            text = "$admins admins",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.10f),
+                    ) {
+                        Text(
+                            text = "$tiendas tiendas",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TarjetaCarpetaUsuarios(
+    titulo: String,
+    subtitulo: String,
+    icono: ImageVector,
+    acento: Color = MaterialTheme.colorScheme.primary,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = Grafito,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .border(
+                1.dp,
+                acento.copy(alpha = 0.30f),
+                RoundedCornerShape(16.dp),
+            ),
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .height(42.dp)
+                    .background(acento, RoundedCornerShape(50)),
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .background(
+                        acento.copy(alpha = 0.16f),
+                        RoundedCornerShape(13.dp),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icono,
+                    contentDescription = null,
+                    tint = acento,
+                    modifier = Modifier.size(23.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(11.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = titulo,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitulo,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+            ) {
+                Text(
+                    text = "Abrir",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = acento,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(3.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AdminVacio(mensaje: String) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            text = mensaje,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(22.dp),
+        )
     }
 }

@@ -46,6 +46,26 @@ data class Producto(
     val codigos: List<CodigoProducto> = emptyList(),
 )
 
+data class ProductoImportado(
+    val id: String,
+    val productoId: String?,
+    val producto: String,
+    val codigo: String,
+    val cantidad: Int,
+    val estado: String,
+    val categoria: String,
+    val categoriaExcel: String?,
+    val tipo: String,
+    val marca: String?,
+    val precioCompra: String?,
+    val precioVenta: String?,
+    val stockMinimo: String?,
+    val detalle: String?,
+    val almacen: String?,
+    val imeis: String?,
+    val creadoEn: String?,
+)
+
 data class CampoFormulario(
     val id: String,
     val nombre: String,
@@ -81,6 +101,84 @@ data class ImportacionDuplicada(
     val archivo: String,
     val ciudad: String?,
     val creadoEn: String?,
+)
+
+data class ImportacionAdmin(
+    val id: String,
+    val archivo: String,
+    val categoria: String,
+    val ciudad: String?,
+    val totalFilas: Int,
+    val creados: Int,
+    val actualizados: Int,
+    val errores: Int,
+    val creadoEn: String?,
+    val productos: Int,
+)
+
+data class TotalesAdmin(
+    val tiendas: Int,
+    val productos: Int,
+    val stockInicial: Int,
+    val stockActual: Int,
+    val faltantes: Int,
+    val sobrantes: Int,
+    val nuevos: Int,
+    val escaneadosHoy: Int,
+    val importaciones: Int,
+    val usuarios: Int,
+    val admins: Int,
+)
+
+data class CategoriaAdmin(
+    val categoria: String,
+    val productos: Int,
+    val stockInicial: Int,
+    val stockActual: Int,
+    val faltantes: Int,
+    val sobrantes: Int,
+    val nuevos: Int,
+)
+
+data class TiendaAdmin(
+    val ciudad: String,
+    val productos: Int,
+    val stockInicial: Int,
+    val stockActual: Int,
+    val faltantes: Int,
+    val sobrantes: Int,
+    val nuevos: Int,
+    val escaneadosHoy: Int,
+    val importaciones: Int,
+    val ultimaImportacion: String?,
+    val ultimoArchivo: String?,
+    val usuarios: Int,
+    val categorias: List<CategoriaAdmin>,
+)
+
+data class ResumenAdmin(
+    val totales: TotalesAdmin,
+    val tiendas: List<TiendaAdmin>,
+)
+
+data class ReporteAdminFila(
+    val productoId: String,
+    val ciudad: String?,
+    val categoria: String?,
+    val subgrupo: String?,
+    val producto: String,
+    val codigo: String,
+    val imeis: String,
+    val inicial: Int,
+    val actual: Int,
+    val escaneados: Int,
+    val estado: String,
+    val foto: String?,
+)
+
+data class ComparacionAdmin(
+    val esperado: List<ReporteAdminFila>,
+    val encontrado: List<ReporteAdminFila>,
 )
 
 data class GrupoPrevisualizacion(
@@ -277,10 +375,123 @@ object ApiCliente {
         val respuesta = solicitar("PUT", ruta, cuerpo)
         usuarioDesdeJson(JSONObject(respuesta))
     }
+    suspend fun eliminarUsuario(id: String) = withContext(Dispatchers.IO) {
+        val ruta = "/api/usuarios/${URLEncoder.encode(id, "UTF-8")}"
+        solicitar("DELETE", ruta)
+    }
+
+    suspend fun importacionesAdmin(): List<ImportacionAdmin> = withContext(Dispatchers.IO) {
+        val respuesta = solicitar("GET", "/api/productos/importaciones")
+        val arreglo = JSONArray(respuesta)
+        List(arreglo.length()) { indice ->
+            importacionAdminDesdeJson(arreglo.getJSONObject(indice))
+        }
+    }
+
+    suspend fun eliminarImportacion(id: String) = withContext(Dispatchers.IO) {
+        val ruta = "/api/productos/importaciones/${URLEncoder.encode(id, "UTF-8")}"
+        solicitar("DELETE", ruta)
+    }
+
+    suspend fun eliminarNuevoTienda(ciudad: String) = withContext(Dispatchers.IO) {
+        val ruta = "/api/productos/tiendas/${URLEncoder.encode(ciudad, "UTF-8")}/nuevo"
+        solicitar("DELETE", ruta)
+    }
+
+    suspend fun resumenAdmin(): ResumenAdmin = withContext(Dispatchers.IO) {
+        val respuesta = solicitar("GET", "/api/admin/resumen")
+        resumenAdminDesdeJson(JSONObject(respuesta))
+    }
+
+    suspend fun comparacionAdmin(ciudad: String? = null): ComparacionAdmin = withContext(Dispatchers.IO) {
+        val ruta = buildString {
+            append("/api/reportes/comparacion")
+            if (!ciudad.isNullOrBlank()) {
+                append("?ciudad=").append(URLEncoder.encode(ciudad, "UTF-8"))
+            }
+        }
+        comparacionAdminDesdeJson(JSONObject(solicitar("GET", ruta)))
+    }
+
+    suspend fun descargarReporteExcel(
+        tipo: String,
+        ciudad: String? = null,
+    ): ByteArray = withContext(Dispatchers.IO) {
+        val ruta = buildString {
+            append("/api/reportes/").append(tipo)
+            if (!ciudad.isNullOrBlank()) {
+                append("?ciudad=").append(URLEncoder.encode(ciudad, "UTF-8"))
+            }
+        }
+
+        val conexion = abrir("GET", ruta)
+        try {
+            val codigo = conexion.responseCode
+            if (codigo !in 200..299) {
+                throw ApiException(leer(conexion), codigo)
+            }
+            conexion.inputStream.use { flujo -> flujo.readBytes() }
+        } finally {
+            conexion.disconnect()
+        }
+    }
+
+    suspend fun productosImportacion(importacionId: String): List<ProductoImportado> =
+        withContext(Dispatchers.IO) {
+            val ruta = "/api/productos/importaciones/" +
+                URLEncoder.encode(importacionId, "UTF-8") +
+                "/productos"
+            val arreglo = JSONArray(solicitar("GET", ruta))
+            List(arreglo.length()) { indice ->
+                productoImportadoDesdeJson(arreglo.getJSONObject(indice))
+            }
+        }
+
+    suspend fun descargarExcelImportacion(importacionId: String): ByteArray =
+        withContext(Dispatchers.IO) {
+            val ruta = "/api/productos/importaciones/" +
+                URLEncoder.encode(importacionId, "UTF-8") +
+                "/excel"
+            val conexion = abrir("GET", ruta)
+            try {
+                val codigo = conexion.responseCode
+                if (codigo !in 200..299) {
+                    throw ApiException(leer(conexion), codigo)
+                }
+                conexion.inputStream.use { flujo -> flujo.readBytes() }
+            } finally {
+                conexion.disconnect()
+            }
+        }
+
+    suspend fun descargarReporteComparativo(
+        ciudad: String,
+        importacionId: String,
+    ): ByteArray = withContext(Dispatchers.IO) {
+        val ruta = buildString {
+            append("/api/reportes/comparativo?ciudad=")
+                .append(URLEncoder.encode(ciudad, "UTF-8"))
+            append("&importacionId=")
+                .append(URLEncoder.encode(importacionId, "UTF-8"))
+        }
+        val conexion = abrir("GET", ruta)
+        try {
+            val codigo = conexion.responseCode
+            if (codigo !in 200..299) {
+                throw ApiException(leer(conexion), codigo)
+            }
+            conexion.inputStream.use { flujo -> flujo.readBytes() }
+        } finally {
+            conexion.disconnect()
+        }
+    }
+
     suspend fun productos(
         categoria: String? = null,
         buscar: String? = null,
         ciudad: String? = null,
+        importacionId: String? = null,
+        soloNuevos: Boolean = false,
         stock: String? = null,
         orden: String? = null,
         limite: Int? = null,
@@ -296,6 +507,12 @@ object ApiCliente {
         }
         if (!ciudad.isNullOrBlank()) {
             parametros.add("ciudad=${URLEncoder.encode(ciudad, "UTF-8")}")
+        }
+        if (!importacionId.isNullOrBlank()) {
+            parametros.add("importacionId=${URLEncoder.encode(importacionId, "UTF-8")}")
+        }
+        if (soloNuevos) {
+            parametros.add("nuevos=1")
         }
         if (!stock.isNullOrBlank()) {
             parametros.add("stock=${URLEncoder.encode(stock, "UTF-8")}")
@@ -764,6 +981,28 @@ private fun JSONArray.aTextos(): List<String> {
     return List(length()) { indice -> optString(indice) }
 }
 
+private fun productoImportadoDesdeJson(json: JSONObject): ProductoImportado {
+    return ProductoImportado(
+        id = json.optString("id"),
+        productoId = json.textoOpcional("productoId"),
+        producto = json.optString("producto"),
+        codigo = json.optString("codigo"),
+        cantidad = json.optInt("cantidad"),
+        estado = json.optString("estado"),
+        categoria = json.optString("categoria", "Otros"),
+        categoriaExcel = json.textoOpcional("categoriaExcel"),
+        tipo = json.optString("tipo", "producto"),
+        marca = json.textoOpcional("marca"),
+        precioCompra = json.textoOpcional("precioCompra"),
+        precioVenta = json.textoOpcional("precioVenta"),
+        stockMinimo = json.textoOpcional("stockMinimo"),
+        detalle = json.textoOpcional("detalle"),
+        almacen = json.textoOpcional("almacen"),
+        imeis = json.textoOpcional("imeis"),
+        creadoEn = json.textoOpcional("creadoEn"),
+    )
+}
+
 private fun productoDesdeJson(json: JSONObject): Producto {
     val atributos = mutableMapOf<String, String>()
     json.optJSONObject("atributos")?.let { objeto ->
@@ -852,6 +1091,125 @@ private fun usuarioDesdeJson(json: JSONObject): UsuarioSesion {
         rol = json.optString("rol", "tienda"),
         ciudad = json.textoOpcional("ciudad"),
         activo = json.optBoolean("activo", true),
+    )
+}
+
+private fun importacionAdminDesdeJson(json: JSONObject): ImportacionAdmin {
+    val errores = when (val valor = json.opt("errores")) {
+        is JSONArray -> valor.length()
+        is Number -> valor.toInt()
+        is String -> runCatching { JSONArray(valor).length() }.getOrDefault(0)
+        else -> 0
+    }
+
+    return ImportacionAdmin(
+        id = json.optString("id"),
+        archivo = json.optString("archivo"),
+        categoria = json.optString("categoria"),
+        ciudad = json.textoOpcional("ciudad"),
+        totalFilas = json.optInt("totalFilas"),
+        creados = json.optInt("creados"),
+        actualizados = json.optInt("actualizados"),
+        errores = errores,
+        creadoEn = json.textoOpcional("creadoEn"),
+        productos = json.optInt("productos"),
+    )
+}
+
+private fun categoriaAdminDesdeJson(json: JSONObject): CategoriaAdmin {
+    return CategoriaAdmin(
+        categoria = json.optString("categoria", "Otros"),
+        productos = json.optInt("productos"),
+        stockInicial = json.optInt("stockInicial"),
+        stockActual = json.optInt("stockActual"),
+        faltantes = json.optInt("faltantes"),
+        sobrantes = json.optInt("sobrantes"),
+        nuevos = json.optInt("nuevos"),
+    )
+}
+
+private fun tiendaAdminDesdeJson(json: JSONObject): TiendaAdmin {
+    val categorias = mutableListOf<CategoriaAdmin>()
+    json.optJSONArray("categorias")?.let { arreglo ->
+        for (indice in 0 until arreglo.length()) {
+            arreglo.optJSONObject(indice)?.let { categorias.add(categoriaAdminDesdeJson(it)) }
+        }
+    }
+
+    return TiendaAdmin(
+        ciudad = json.optString("ciudad"),
+        productos = json.optInt("productos"),
+        stockInicial = json.optInt("stockInicial"),
+        stockActual = json.optInt("stockActual"),
+        faltantes = json.optInt("faltantes"),
+        sobrantes = json.optInt("sobrantes"),
+        nuevos = json.optInt("nuevos"),
+        escaneadosHoy = json.optInt("escaneadosHoy"),
+        importaciones = json.optInt("importaciones"),
+        ultimaImportacion = json.textoOpcional("ultimaImportacion"),
+        ultimoArchivo = json.textoOpcional("ultimoArchivo"),
+        usuarios = json.optInt("usuarios"),
+        categorias = categorias,
+    )
+}
+
+private fun resumenAdminDesdeJson(json: JSONObject): ResumenAdmin {
+    val totalesJson = json.optJSONObject("totales") ?: JSONObject()
+    val totales = TotalesAdmin(
+        tiendas = totalesJson.optInt("tiendas"),
+        productos = totalesJson.optInt("productos"),
+        stockInicial = totalesJson.optInt("stockInicial"),
+        stockActual = totalesJson.optInt("stockActual"),
+        faltantes = totalesJson.optInt("faltantes"),
+        sobrantes = totalesJson.optInt("sobrantes"),
+        nuevos = totalesJson.optInt("nuevos"),
+        escaneadosHoy = totalesJson.optInt("escaneadosHoy"),
+        importaciones = totalesJson.optInt("importaciones"),
+        usuarios = totalesJson.optInt("usuarios"),
+        admins = totalesJson.optInt("admins"),
+    )
+
+    val tiendas = mutableListOf<TiendaAdmin>()
+    json.optJSONArray("tiendas")?.let { arreglo ->
+        for (indice in 0 until arreglo.length()) {
+            arreglo.optJSONObject(indice)?.let { tiendas.add(tiendaAdminDesdeJson(it)) }
+        }
+    }
+
+    return ResumenAdmin(totales = totales, tiendas = tiendas)
+}
+
+private fun reporteAdminFilaDesdeJson(json: JSONObject): ReporteAdminFila {
+    return ReporteAdminFila(
+        productoId = json.optString("productoId"),
+        ciudad = json.textoOpcional("ciudad"),
+        categoria = json.textoOpcional("categoria"),
+        subgrupo = json.textoOpcional("subgrupo"),
+        producto = json.optString("producto"),
+        codigo = json.optString("codigo"),
+        imeis = json.optString("imeis"),
+        inicial = json.optInt("inicial"),
+        actual = json.optInt("actual"),
+        escaneados = json.optInt("escaneados"),
+        estado = json.optString("estado"),
+        foto = json.textoOpcional("foto"),
+    )
+}
+
+private fun comparacionAdminDesdeJson(json: JSONObject): ComparacionAdmin {
+    fun filas(nombre: String): List<ReporteAdminFila> {
+        val lista = mutableListOf<ReporteAdminFila>()
+        json.optJSONArray(nombre)?.let { arreglo ->
+            for (indice in 0 until arreglo.length()) {
+                arreglo.optJSONObject(indice)?.let { lista.add(reporteAdminFilaDesdeJson(it)) }
+            }
+        }
+        return lista
+    }
+
+    return ComparacionAdmin(
+        esperado = filas("esperado"),
+        encontrado = filas("encontrado"),
     )
 }
 
