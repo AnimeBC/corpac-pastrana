@@ -935,7 +935,10 @@ router.post('/', async (req, res, next) => {
       }
     }
 
-    const puedeCrear = categoriaEscaneo !== 'Otros' || iccidNuevo != null;
+    // El escáner es libre: puede crear productos nuevos desde cualquier
+    // sección, no solo chips de la sección "Otros". La validación anterior
+    // ya rechazó códigos duplicados, parciales o inválidos.
+    const puedeCrear = true;
 
     if (
       !producto &&

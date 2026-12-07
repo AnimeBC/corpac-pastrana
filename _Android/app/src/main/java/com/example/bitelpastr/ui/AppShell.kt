@@ -2733,7 +2733,7 @@ private fun ContenidoCamara(categoria: Seccion, ciudad: String, esAdmin: Boolean
             Text(
                 text = when (categoriaEfectiva) {
                     Seccion.CELULARES -> "Escanea la caja"
-                    Seccion.OTROS -> "Escanea el chip"
+                    Seccion.OTROS -> "Escanea el producto"
                     else -> "Escanea el producto"
                 },
                 style = MaterialTheme.typography.titleLarge,
@@ -2781,7 +2781,7 @@ private fun ContenidoCamara(categoria: Seccion, ciudad: String, esAdmin: Boolean
                 Seccion.CELULARES ->
                     "Enfoca una sola caja. La foto se toma sola y se guardan todos los códigos visibles."
                 Seccion.OTROS ->
-                    "Enfoca el código de barras del chip. Solo se aceptará un ICCID válido."
+                    "Enfoca el código de barras o etiqueta del producto. Se acepta cualquier producto."
                 else ->
                     "Enfoca el código de barras o etiqueta del artículo. Se tomará un solo código."
             },
@@ -2962,7 +2962,9 @@ private fun ContenidoCamara(categoria: Seccion, ciudad: String, esAdmin: Boolean
                     Text(
                         text = when {
                             codigosPendientes.isEmpty() -> "Foto capturada"
-                            categoriaEfectiva == Seccion.OTROS -> "ICCID detectado"
+                            categoriaEfectiva == Seccion.OTROS &&
+                                codigosPendientes.any { codigo -> esIccidPeru(codigo.valor) } ->
+                                "ICCID detectado"
                             categoriaEfectiva != Seccion.CELULARES -> "Código detectado"
                             else -> "${codigosPendientes.size} código(s) detectados"
                         },
@@ -2991,11 +2993,7 @@ private fun ContenidoCamara(categoria: Seccion, ciudad: String, esAdmin: Boolean
 
                     if (codigosPendientes.isEmpty()) {
                         Text(
-                            text = if (categoriaEfectiva == Seccion.OTROS) {
-                                "No se detectó un ICCID válido. Enfoca el chip y vuelve a capturar."
-                            } else {
-                                "No se detectaron códigos. Escanea de nuevo."
-                            },
+                            text = "No se detectaron códigos. Escanea de nuevo.",
                             style = MaterialTheme.typography.bodySmall,
                         )
                     } else {
@@ -3004,7 +3002,11 @@ private fun ContenidoCamara(categoria: Seccion, ciudad: String, esAdmin: Boolean
                                 Seccion.CELULARES ->
                                     "Se detectaron ${codigosPendientes.size} código(s). Revisa que no falte ninguno si la caja trae más."
                                 Seccion.OTROS ->
-                                    "ICCID validado. Solo se registrará este chip."
+                                    if (codigosPendientes.any { codigo -> esIccidPeru(codigo.valor) }) {
+                                        "ICCID validado. Solo se registrará este chip."
+                                    } else {
+                                        "Código validado. Se registrará este producto."
+                                    }
                                 else ->
                                     "Código validado. Solo se registrará este artículo."
                             },
@@ -3509,11 +3511,10 @@ private fun codigosSegunCategoria(
 ): List<CodigoLeido> {
     if (categoria == Seccion.CELULARES) return codigos
 
-    val validos = if (categoria == Seccion.OTROS) {
-        codigos.filter { codigo -> esIccidPeru(codigo.valor) }
-    } else {
-        codigos.filter { codigo -> codigoValido(codigo) }
-    }
+    // El escáner no debe quedar encerrado en la sección desde la que se abrió.
+    // Desde "Otros" también se pueden leer celulares, accesorios o cualquier
+    // código válido; la categoría real se deduce al analizar los códigos.
+    val validos = codigos.filter { codigo -> codigoValido(codigo) }
 
     if (validos.isEmpty()) return emptyList()
     return listOf(validos.minByOrNull { codigo -> distanciaCentro(codigo) } ?: validos.first())
