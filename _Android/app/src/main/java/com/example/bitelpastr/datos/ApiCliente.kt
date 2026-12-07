@@ -569,6 +569,7 @@ object ApiCliente {
         ciudad: String,
     ): ResultadoImportacion = withContext(Dispatchers.IO) {
         val nombre = nombreArchivo(contexto, uri)
+        val tipoContenido = tipoArchivo(contexto, uri)
         val bytes = contexto.contentResolver.openInputStream(uri)?.use { it.readBytes() }
             ?: throw ApiException("No se pudo leer el archivo seleccionado.")
 
@@ -593,7 +594,7 @@ object ApiCliente {
             escribir(ciudad)
             escribir("\r\n--$frontera\r\n")
             escribir("Content-Disposition: form-data; name=\"archivo\"; filename=\"$nombre\"\r\n")
-            escribir("Content-Type: application/octet-stream\r\n\r\n")
+            escribir("Content-Type: $tipoContenido\r\n\r\n")
             salida.write(bytes)
             escribir("\r\n--$frontera--\r\n")
         }
@@ -611,6 +612,7 @@ object ApiCliente {
         ciudad: String,
     ): PrevisualizacionImportacion = withContext(Dispatchers.IO) {
         val nombre = nombreArchivo(contexto, uri)
+        val tipoContenido = tipoArchivo(contexto, uri)
         val bytes = contexto.contentResolver.openInputStream(uri)?.use { it.readBytes() }
             ?: throw ApiException("No se pudo leer el archivo seleccionado.")
 
@@ -632,7 +634,7 @@ object ApiCliente {
             escribir(ciudad)
             escribir("\r\n--$frontera\r\n")
             escribir("Content-Disposition: form-data; name=\"archivo\"; filename=\"$nombre\"\r\n")
-            escribir("Content-Type: application/octet-stream\r\n\r\n")
+            escribir("Content-Type: $tipoContenido\r\n\r\n")
             salida.write(bytes)
             escribir("\r\n--$frontera--\r\n")
         }
@@ -962,13 +964,57 @@ object ApiCliente {
 
     private fun nombreArchivo(contexto: Context, uri: Uri): String {
         var nombre = uri.lastPathSegment ?: "archivo.xlsx"
-        contexto.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-            val indice = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-            if (indice >= 0 && cursor.moveToFirst()) {
-                nombre = cursor.getString(indice) ?: nombre
+
+        try {
+            contexto.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                val indice = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (indice >= 0 && cursor.moveToFirst()) {
+                    nombre = cursor.getString(indice)?.takeIf { it.isNotBlank() } ?: nombre
+                }
             }
+        } catch (_: Exception) {
+            // Si el proveedor no expone el nombre, se usa el último segmento.
         }
-        return nombre.replace("\"", "_")
+
+        val extension = extensionArchivo(contexto, uri, nombre)
+        val base = nombre
+            .replace(Regex("""[\\/:*?"<>|]"""), "_")
+            .trim()
+            .ifBlank { "excel" }
+        val extensionActual = base.substringAfterLast('.', "").lowercase()
+
+        return if (extensionActual in setOf("xlsx", "xls", "csv")) {
+            base
+        } else {
+            "$base$extension"
+        }
+    }
+
+    private fun tipoArchivo(contexto: Context, uri: Uri): String {
+        return try {
+            contexto.contentResolver.getType(uri)
+                ?.takeIf { it.isNotBlank() }
+                ?: "application/octet-stream"
+        } catch (_: Exception) {
+            "application/octet-stream"
+        }
+    }
+
+    private fun extensionArchivo(
+        contexto: Context,
+        uri: Uri,
+        nombre: String,
+    ): String {
+        val actual = nombre.substringAfterLast('.', "").lowercase()
+        if (actual in setOf("xlsx", "xls", "csv")) return ".$actual"
+
+        val tipo = tipoArchivo(contexto, uri).lowercase()
+        return when {
+            "spreadsheetml" in tipo -> ".xlsx"
+            "ms-excel" in tipo -> ".xls"
+            "csv" in tipo -> ".csv"
+            else -> ".xlsx"
+        }
     }
 }
 

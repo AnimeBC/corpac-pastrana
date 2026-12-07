@@ -8691,7 +8691,9 @@ private fun consultarArchivo(contexto: Context, uri: Uri): Pair<String, Long?> {
                 val columnaTamano = cursor.getColumnIndex(OpenableColumns.SIZE)
 
                 if (columnaNombre >= 0) {
-                    nombre = cursor.getString(columnaNombre) ?: nombre
+                    nombre = cursor.getString(columnaNombre)
+                        ?.takeIf { it.isNotBlank() }
+                        ?: nombre
                 }
                 if (columnaTamano >= 0 && !cursor.isNull(columnaTamano)) {
                     tamano = cursor.getLong(columnaTamano)
@@ -8702,11 +8704,61 @@ private fun consultarArchivo(contexto: Context, uri: Uri): Pair<String, Long?> {
         // Si el proveedor no expone metadatos, se conserva el nombre de la URI.
     }
 
+    if (tamano == null || tamano <= 0) {
+        try {
+            contexto.contentResolver.openAssetFileDescriptor(uri, "r")?.use { descriptor ->
+                if (descriptor.length > 0) tamano = descriptor.length
+            }
+        } catch (_: Exception) {
+            // El peso se termina de validar al subir el archivo.
+        }
+    }
+
+    val extension = extensionArchivoVisible(contexto, uri, nombre)
+    val base = nombre
+        .replace(Regex("""[\\/:*?"<>|]"""), "_")
+        .trim()
+        .ifBlank { "excel" }
+    val extensionActual = base.substringAfterLast('.', "").lowercase()
+
+    if (extensionActual !in setOf("xlsx", "xls", "csv")) {
+        nombre = "$base$extension"
+    } else {
+        nombre = base
+    }
+
     return nombre to tamano
 }
 
+private fun tipoArchivoVisible(contexto: Context, uri: Uri): String {
+    return try {
+        contexto.contentResolver.getType(uri)
+            ?.takeIf { it.isNotBlank() }
+            ?: "application/octet-stream"
+    } catch (_: Exception) {
+        "application/octet-stream"
+    }
+}
+
+private fun extensionArchivoVisible(
+    contexto: Context,
+    uri: Uri,
+    nombre: String,
+): String {
+    val actual = nombre.substringAfterLast('.', "").lowercase()
+    if (actual in setOf("xlsx", "xls", "csv")) return ".$actual"
+
+    val tipo = tipoArchivoVisible(contexto, uri).lowercase()
+    return when {
+        "spreadsheetml" in tipo -> ".xlsx"
+        "ms-excel" in tipo -> ".xls"
+        "csv" in tipo -> ".csv"
+        else -> ".xlsx"
+    }
+}
+
 private fun formatearTamano(bytes: Long?): String {
-    if (bytes == null || bytes <= 0) return "Tamaño no disponible"
+    if (bytes == null || bytes <= 0) return "Se verificará al subir"
 
     val kb = bytes / 1024.0
     return if (kb < 1024) {

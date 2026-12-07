@@ -977,13 +977,10 @@ router.post('/importar/previsualizar', soloAdmin, subidaExcel.single('archivo'),
       `SELECT archivo, ciudad, creado_en AS "creadoEn"
        FROM importaciones
        WHERE creado_en::date = CURRENT_DATE
-         AND (
-           hash = $1
-           OR (LOWER(archivo) = LOWER($2) AND ciudad = $3)
-         )
+         AND hash = $1
        ORDER BY creado_en DESC
        LIMIT 1`,
-      [hash, req.file.originalname, ciudad],
+      [hash],
     );
 
     const { productos, campos, errores, totalFilas } = leerProductosExcel(
@@ -1062,13 +1059,10 @@ router.post('/importar', soloAdmin, subidaExcel.single('archivo'), async (req, r
       `SELECT archivo, ciudad, creado_en AS "creadoEn"
        FROM importaciones
        WHERE creado_en::date = CURRENT_DATE
-         AND (
-           hash = $1
-           OR (LOWER(archivo) = LOWER($2) AND ciudad = $3)
-         )
+         AND hash = $1
        ORDER BY creado_en DESC
        LIMIT 1`,
-      [hash, req.file.originalname, ciudad],
+      [hash],
     );
 
     if (repetidas.length > 0) {

@@ -38,6 +38,31 @@ function validarExtension(extensiones, mensaje) {
 
 const fotos = ['.jpg', '.jpeg', '.png'];
 const hojas = ['.xlsx', '.xls', '.csv'];
+const tiposExcel = new Set([
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-excel',
+  'text/csv',
+  'text/comma-separated-values',
+]);
+
+function validarExcel(_req, file, cb) {
+  const extension = extname(file.originalname).toLowerCase();
+  const tipo = String(file.mimetype || '').toLowerCase();
+
+  if (hojas.includes(extension)) {
+    cb(null, true);
+    return;
+  }
+
+  // Algunos celulares entregan nombres internos sin extensión, por ejemplo
+  // "msf:1000034104". El contenido se valida al leerlo con XLSX.
+  if (!extension && (tiposExcel.has(tipo) || tipo === 'application/octet-stream')) {
+    cb(null, true);
+    return;
+  }
+
+  cb(new Error('El archivo debe ser XLSX, XLS o CSV.'));
+}
 
 export const subidaFoto = multer({
   storage: almacen(carpetaFotos, 'foto', fotos),
@@ -48,5 +73,5 @@ export const subidaFoto = multer({
 export const subidaExcel = multer({
   storage: almacen(carpetaExcel, 'excel', hojas),
   limits: { fileSize: 20 * 1024 * 1024 },
-  fileFilter: validarExtension(hojas, 'El archivo debe ser XLSX, XLS o CSV.'),
+  fileFilter: validarExcel,
 });
