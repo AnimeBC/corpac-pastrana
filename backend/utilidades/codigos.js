@@ -7,6 +7,7 @@
 
 export function normalizarCodigo(valor) {
   return String(valor ?? '')
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
     .toUpperCase();

@@ -2153,10 +2153,9 @@ private fun ContenidoCamara(categoria: Seccion, ciudad: String, esAdmin: Boolean
                 erroresEscaneo = emptyList()
 
                 if (esDuplicado) {
-                    // Única alerta que debe bloquear: el IMEI ya está
-                    // vinculado a otro celular/producto.
                     mostrarAlertas = true
-                    mensajeConteo = "No se subió: hay un IMEI duplicado o vinculado a otro celular."
+                    mensajeConteo = encontrado.mensaje
+                        ?: "No se subió: el código ya está registrado o no es válido."
                 } else {
                     val productoEncontrado = encontrado.producto
 
@@ -3082,7 +3081,7 @@ private fun ContenidoCamara(categoria: Seccion, ciudad: String, esAdmin: Boolean
         }
 
         val hayAlertaDuplicado = resultadosEscaneo.any { item ->
-            item.accion == "DUPLICADO" || item.accion == "CONFLICTO"
+            item.duplicado || item.accion == "CONFLICTO"
         }
 
         if (hayAlertaDuplicado || erroresEscaneo.isNotEmpty()) {
@@ -3172,10 +3171,10 @@ private fun ContenidoCamara(categoria: Seccion, ciudad: String, esAdmin: Boolean
             title = {
                 Text(
                     if (resultadosEscaneo.any { item ->
-                            item.accion == "DUPLICADO" || item.accion == "CONFLICTO"
+                            item.duplicado || item.accion == "CONFLICTO"
                         }
                     ) {
-                        "IMEI duplicado"
+                        "Código duplicado o inválido"
                     } else {
                         "No se pudo registrar"
                     },
@@ -3194,7 +3193,7 @@ private fun ContenidoCamara(categoria: Seccion, ciudad: String, esAdmin: Boolean
                     )
 
                     if (resultadosEscaneo.any { item ->
-                            item.accion == "DUPLICADO" || item.accion == "CONFLICTO"
+                            item.duplicado || item.accion == "CONFLICTO"
                         }
                     ) {
                         Spacer(modifier = Modifier.height(8.dp))
@@ -3214,7 +3213,7 @@ private fun ContenidoCamara(categoria: Seccion, ciudad: String, esAdmin: Boolean
                                 )
                                 Spacer(modifier = Modifier.width(7.dp))
                                 Text(
-                                    text = "Uno o más IMEI ya están vinculados a otro celular. No se subió la caja para evitar duplicados.",
+                                    text = "Uno o más códigos ya están registrados o no son válidos. No se subió la caja para evitar duplicados.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onErrorContainer,
                                 )
@@ -3680,6 +3679,9 @@ private fun accionConError(accion: String): Boolean {
         "OTRO_MODELO",
         "OTRA_CATEGORIA",
         "CONFLICTO",
+        "PARCIAL",
+        "IMEI_INVALIDO",
+        "LIMITE_CODIGOS",
     )
 }
 
@@ -3692,6 +3694,8 @@ private fun accionConAdvertencia(accion: String): Boolean {
 }
 
 private fun mensajeAlertaEscaneo(resultado: EscaneoResultado): String {
+    if (!resultado.mensaje.isNullOrBlank()) return resultado.mensaje
+
     return when (resultado.accion) {
         "DUPLICADO" -> {
             val producto = resultado.producto?.producto
@@ -3710,6 +3714,9 @@ private fun mensajeAlertaEscaneo(resultado: EscaneoResultado): String {
         "EN_PROGRESO" -> "Registrado. Faltan ${resultado.restantes}."
         "NUEVO" -> "No estaba en el Excel. Se creó un solo producto nuevo con todos los IMEI de la caja."
         "CONFLICTO" -> "Los IMEI de esta caja ya pertenecen a productos distintos. No se asociaron."
+        "PARCIAL" -> "Un código parece incompleto. Escanea el código completo."
+        "IMEI_INVALIDO" -> "El IMEI no es válido. Revisa que tenga 15 dígitos."
+        "LIMITE_CODIGOS" -> "El producto alcanzó el máximo de 8 códigos."
         "SERVICIO" -> "Servicio: no suma stock físico."
         else -> "Registrado."
     }
@@ -3727,7 +3734,8 @@ private fun TarjetaResultadoEscaneo(
     val producto = resultado.producto
     val forma = RoundedCornerShape(16.dp)
     val color = when (resultado.accion) {
-        "DUPLICADO" -> MaterialTheme.colorScheme.secondaryContainer
+        "DUPLICADO", "PARCIAL", "IMEI_INVALIDO", "LIMITE_CODIGOS" ->
+            MaterialTheme.colorScheme.errorContainer
         "NO_REGISTRADO", "OTRO_MODELO", "OTRA_CATEGORIA", "CONFLICTO" ->
             MaterialTheme.colorScheme.errorContainer
         else -> MaterialTheme.colorScheme.primaryContainer
@@ -3755,6 +3763,9 @@ private fun TarjetaResultadoEscaneo(
                         "EXCEDE" -> "Más que Excel"
                         "DIFERENCIA" -> "Sin stock Excel"
                         "DUPLICADO" -> "Ya escaneado"
+                        "PARCIAL" -> "Código incompleto"
+                        "IMEI_INVALIDO" -> "IMEI inválido"
+                        "LIMITE_CODIGOS" -> "Límite 8"
                         "SERVICIO" -> "Servicio"
                         "OTRO_MODELO" -> "Otro modelo"
                         "OTRA_CATEGORIA" -> "Otra categoría"
@@ -3774,6 +3785,25 @@ private fun TarjetaResultadoEscaneo(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+
+            if (resultado.codigosProducto > 0) {
+                Text(
+                    text = "${resultado.codigosProducto}/${resultado.maxCodigos} códigos",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            resultado.mensaje?.takeIf { it.isNotBlank() }?.let { mensaje ->
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = mensaje,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
 
             if (
                 producto != null &&
@@ -7073,9 +7103,9 @@ private fun PantallaDetalleProducto(
                         if (codigosVinculados.isNotEmpty()) {
                             Text(
                                 text = if (actual.categoria == "Otros") {
-                                    "${codigosVinculados.size} ICCID/chip(s) en este grupo:"
+                                    "${codigosVinculados.size}/8 ICCID/chip(s) en este grupo:"
                                 } else {
-                                    "${codigosVinculados.size} IMEI/código(s) asociados a este producto:"
+                                    "${codigosVinculados.size}/8 IMEI/código(s) asociados a este producto:"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,

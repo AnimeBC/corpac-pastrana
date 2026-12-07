@@ -225,6 +225,9 @@ data class EscaneoResultado(
     val tipoCodigo: String,
     val sesionId: String?,
     val sugerencias: List<Producto>,
+    val mensaje: String? = null,
+    val codigosProducto: Int = 0,
+    val maxCodigos: Int = 8,
 )
 
 data class SesionEscaneo(
@@ -1349,6 +1352,9 @@ private fun escaneoDesdeJson(json: JSONObject): EscaneoResultado {
         tipoCodigo = json.optString("tipoCodigo", "otro"),
         sesionId = json.textoOpcional("sesionId"),
         sugerencias = sugerencias,
+        mensaje = json.textoOpcional("mensaje"),
+        codigosProducto = json.optInt("codigosProducto", 0),
+        maxCodigos = json.optInt("maxCodigos", 8),
     )
 }
 

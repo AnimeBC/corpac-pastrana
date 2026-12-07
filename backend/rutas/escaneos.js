@@ -162,9 +162,9 @@ async function buscarProducto(codigos, req) {
   const { rows: alias } = await consultar(
     `SELECT codigo, producto_id, tipo, modo
      FROM codigos
-     WHERE codigo = ANY($1::text[])
+     WHERE REGEXP_REPLACE(UPPER(codigo), '[^A-Z0-9]', '', 'g') = ANY($1::text[])
      LIMIT 1`,
-    [codigos],
+    [codigos.map(claveCodigo)],
   );
 
   if (alias.length > 0) {
@@ -179,8 +179,10 @@ async function buscarProducto(codigos, req) {
     }
   }
 
-  const condiciones = ['UPPER(TRIM(codigo)) = ANY($1::text[])'];
-  const valores = [codigos];
+  const condiciones = [
+    "REGEXP_REPLACE(UPPER(codigo), '[^A-Z0-9]', '', 'g') = ANY($1::text[])",
+  ];
+  const valores = [codigos.map(claveCodigo)];
   agregarFiltroCiudad(req, condiciones, valores);
 
   const { rows: productos } = await consultar(
@@ -231,6 +233,203 @@ async function vincularCodigosAProducto(producto, codigos, modo) {
       ],
     );
   }
+}
+
+const MAX_CODIGOS_POR_PRODUCTO = 8;
+
+function claveCodigo(valor) {
+  return normalizarCodigo(valor).replace(/[^A-Z0-9]/g, '');
+}
+
+function luhnValido(valor) {
+  const digitos = String(valor ?? '').replace(/\D/g, '');
+  if (!/^\d{15}$/.test(digitos)) return false;
+
+  let suma = 0;
+  let doble = false;
+
+  for (let indice = digitos.length - 1; indice >= 0; indice -= 1) {
+    let numero = Number(digitos[indice]);
+    if (doble) {
+      numero *= 2;
+      if (numero > 9) numero -= 9;
+    }
+    suma += numero;
+    doble = !doble;
+  }
+
+  return suma % 10 === 0;
+}
+
+async function codigoYaEscaneado(clave) {
+  const { rows } = await consultar(
+    `SELECT 1
+     FROM escaneos e
+     WHERE e.encontrado = TRUE
+       AND (
+         REGEXP_REPLACE(UPPER(e.codigo), '[^A-Z0-9]', '', 'g') = $1
+         OR EXISTS (
+           SELECT 1
+           FROM jsonb_array_elements_text(e.codigos) AS c(value)
+           WHERE REGEXP_REPLACE(UPPER(c.value), '[^A-Z0-9]', '', 'g') = $1
+         )
+       )
+     LIMIT 1`,
+    [clave],
+  );
+
+  return rows.length > 0;
+}
+
+async function contarCodigosProducto(productoId) {
+  if (!productoId) return 0;
+
+  const { rows } = await consultar(
+    `SELECT COUNT(DISTINCT REGEXP_REPLACE(UPPER(codigo), '[^A-Z0-9]', '', 'g'))::int AS total
+     FROM codigos
+     WHERE producto_id = $1`,
+    [productoId],
+  );
+
+  return Number(rows[0]?.total ?? 0);
+}
+
+async function buscarCodigoParecido(clave) {
+  const { rows } = await consultar(
+    `SELECT c.codigo, c.producto_id AS "productoId", p.producto
+     FROM codigos c
+     JOIN productos p ON p.id = c.producto_id
+     WHERE REGEXP_REPLACE(UPPER(c.codigo), '[^A-Z0-9]', '', 'g') <> $1
+       AND c.tipo <> 'ean'
+       AND LENGTH(REGEXP_REPLACE(UPPER(c.codigo), '[^A-Z0-9]', '', 'g')) >= 6
+       AND (
+         REGEXP_REPLACE(UPPER(c.codigo), '[^A-Z0-9]', '', 'g') LIKE $1 || '%'
+         OR $1 LIKE REGEXP_REPLACE(UPPER(c.codigo), '[^A-Z0-9]', '', 'g') || '%'
+       )
+     ORDER BY LENGTH(REGEXP_REPLACE(UPPER(c.codigo), '[^A-Z0-9]', '', 'g')) DESC
+     LIMIT 1`,
+    [clave],
+  );
+
+  return rows[0] ?? null;
+}
+
+async function validarCodigosEscaneo(codigos, req) {
+  const claves = codigos.map(claveCodigo).filter(Boolean);
+
+  if (claves.length === 0) return null;
+
+  if (new Set(claves).size !== claves.length) {
+    return {
+      accion: 'DUPLICADO',
+      mensaje: 'El mismo código aparece repetido en esta lectura. Escanea cada código una sola vez.',
+      producto: null,
+    };
+  }
+
+  const { rows: existentes } = await consultar(
+    `SELECT c.codigo, c.producto_id AS "productoId", c.tipo, c.modo,
+            p.producto, p.ciudad
+     FROM codigos c
+     JOIN productos p ON p.id = c.producto_id
+     WHERE REGEXP_REPLACE(UPPER(c.codigo), '[^A-Z0-9]', '', 'g') = ANY($1::text[])
+     UNION ALL
+     SELECT p.codigo, p.id, 'otro', 'unico', p.producto, p.ciudad
+     FROM productos p
+     WHERE REGEXP_REPLACE(UPPER(p.codigo), '[^A-Z0-9]', '', 'g') = ANY($1::text[])`,
+    [claves],
+  );
+
+  const porClave = new Map();
+  const productos = new Map();
+
+  for (const fila of existentes) {
+    const clave = claveCodigo(fila.codigo);
+    if (!clave) continue;
+
+    if (fila.ciudad && !puedeAccederCiudad(req, fila.ciudad)) {
+      return {
+        accion: 'CONFLICTO',
+        mensaje: 'Ese código pertenece a otra tienda. No se puede registrar aquí.',
+        producto: null,
+      };
+    }
+
+    if (!porClave.has(clave)) porClave.set(clave, fila);
+    productos.set(fila.productoId, {
+      id: fila.productoId,
+      producto: fila.producto,
+      ciudad: fila.ciudad,
+    });
+  }
+
+  if (productos.size > 1) {
+    return {
+      accion: 'CONFLICTO',
+      mensaje: 'Los códigos detectados pertenecen a productos distintos. No se mezclaron.',
+      producto: null,
+    };
+  }
+
+  const productoBase = productos.values().next().value ?? null;
+  const productoId = productoBase?.id ?? null;
+  const nuevas = [];
+
+  for (let indice = 0; indice < codigos.length; indice += 1) {
+    const codigo = codigos[indice];
+    const clave = claves[indice];
+    const tipo = tipoDeCodigo(codigo);
+
+    if (tipo === 'imei' && !luhnValido(codigo)) {
+      return {
+        accion: 'IMEI_INVALIDO',
+        mensaje: `El IMEI ${codigo} no es válido. Debe tener 15 dígitos y checksum correcto.`,
+        producto: productoBase,
+      };
+    }
+
+    if (tipo !== 'ean' && await codigoYaEscaneado(clave)) {
+      const registrado = porClave.get(clave);
+      const nombre = registrado?.producto || productoBase?.producto;
+      return {
+        accion: 'DUPLICADO',
+        mensaje: nombre
+          ? `El código ${codigo} ya está registrado en "${nombre}". No se puede volver a subir.`
+          : `El código ${codigo} ya está registrado en el inventario. No se puede volver a subir.`,
+        producto: registrado
+          ? { id: registrado.productoId, producto: registrado.producto }
+          : productoBase,
+      };
+    }
+
+    if (!porClave.has(clave)) {
+      nuevas.push(clave);
+    }
+
+    if (tipo !== 'ean' && clave.length >= 6) {
+      const parecido = await buscarCodigoParecido(clave);
+      if (parecido) {
+        return {
+          accion: 'PARCIAL',
+          mensaje: `Parece una lectura incompleta de ${parecido.codigo} ("${parecido.producto}"). Escanea el código completo.`,
+          producto: { id: parecido.productoId, producto: parecido.producto },
+        };
+      }
+    }
+  }
+
+  const actuales = productoId ? await contarCodigosProducto(productoId) : 0;
+  const totalNuevos = new Set(nuevas).size;
+
+  if (actuales + totalNuevos > MAX_CODIGOS_POR_PRODUCTO) {
+    return {
+      accion: 'LIMITE_CODIGOS',
+      mensaje: `El producto ya tiene ${actuales} códigos. El máximo permitido es ${MAX_CODIGOS_POR_PRODUCTO}.`,
+      producto: productoBase,
+    };
+  }
+
+  return null;
 }
 
 router.post('/sesiones', async (req, res, next) => {
@@ -406,6 +605,11 @@ router.post('/vincular', async (req, res, next) => {
       return res.status(404).json({ error: 'Producto no encontrado.' });
     }
 
+    const bloqueo = await validarCodigosEscaneo(codigos, req);
+    if (bloqueo) {
+      return res.status(409).json({ error: bloqueo.mensaje });
+    }
+
     const modo = texto(req.body?.modo) || modoDeCodigo(producto, codigos[0]);
 
     const resultado = await transaccion(async (cliente) => {
@@ -470,17 +674,22 @@ router.post('/agregar', soloAdmin, async (req, res, next) => {
       return res.status(400).json({ error: 'Falta el código escaneado.' });
     }
 
+    const bloqueo = await validarCodigosEscaneo([codigo], req);
+    if (bloqueo) {
+      return res.status(409).json({ error: bloqueo.mensaje });
+    }
+
     const { rows: existentes } = await consultar(
       `SELECT p.producto
        FROM productos p
-       WHERE UPPER(TRIM(p.codigo)) = $1
+       WHERE REGEXP_REPLACE(UPPER(p.codigo), '[^A-Z0-9]', '', 'g') = $1
        UNION ALL
        SELECT p.producto
        FROM codigos c
        JOIN productos p ON p.id = c.producto_id
-       WHERE c.codigo = $1
+       WHERE REGEXP_REPLACE(UPPER(c.codigo), '[^A-Z0-9]', '', 'g') = $1
        LIMIT 1`,
-      [codigo],
+      [claveCodigo(codigo)],
     );
 
     if (existentes.length > 0) {
@@ -608,6 +817,38 @@ router.post('/', async (req, res, next) => {
       sesion = rows[0] ?? null;
     }
 
+    const bloqueo = await validarCodigosEscaneo(codigos, req);
+
+    if (bloqueo) {
+      const codigosProducto = bloqueo.producto?.id
+        ? await contarCodigosProducto(bloqueo.producto.id)
+        : 0;
+
+      return res.status(201).json({
+        id: null,
+        codigo: principal,
+        modelo: modelo || null,
+        formato,
+        sesionId: sesion?.id ?? null,
+        modo: 'unico',
+        encontrado: false,
+        cantidad: 0,
+        accion: bloqueo.accion,
+        creadoEn: new Date().toISOString(),
+        nuevo: false,
+        producto: bloqueo.producto ?? null,
+        esperado: 0,
+        escaneados: 0,
+        restantes: 0,
+        duplicado: true,
+        tipoCodigo: tipoDeCodigo(principal),
+        sugerencias: [],
+        mensaje: bloqueo.mensaje,
+        codigosProducto,
+        maxCodigos: MAX_CODIGOS_POR_PRODUCTO,
+      });
+    }
+
     const encontrado = await buscarProducto(codigos, req);
     let producto = encontrado.producto;
     let modo = encontrado.modo;
@@ -617,13 +858,18 @@ router.post('/', async (req, res, next) => {
     // Todos los códigos de una misma caja/celular deben pertenecer a un
     // solo producto. Si alguno ya está vinculado a otro producto, no se
     // mezclan: se devuelve una alerta de conflicto.
+    const clavesCodigos = codigos.map(claveCodigo).filter(Boolean);
     const { rows: enlacesCodigos } = await consultar(
-      'SELECT producto_id FROM codigos WHERE codigo = ANY($1::text[])',
-      [codigos],
+      `SELECT producto_id
+       FROM codigos
+       WHERE REGEXP_REPLACE(UPPER(codigo), '[^A-Z0-9]', '', 'g') = ANY($1::text[])`,
+      [clavesCodigos],
     );
     const { rows: directosCodigos } = await consultar(
-      'SELECT id FROM productos WHERE codigo = ANY($1::text[])',
-      [codigos],
+      `SELECT id
+       FROM productos
+       WHERE REGEXP_REPLACE(UPPER(codigo), '[^A-Z0-9]', '', 'g') = ANY($1::text[])`,
+      [clavesCodigos],
     );
     const productosDeCodigos = new Set(
       [
@@ -921,6 +1167,10 @@ router.post('/', async (req, res, next) => {
       producto.stockActual = actual;
     }
 
+    const codigosProducto = producto
+      ? await contarCodigosProducto(producto.id)
+      : 0;
+
     res.status(201).json({
       ...(registro ?? {
         id: null,
@@ -945,6 +1195,11 @@ router.post('/', async (req, res, next) => {
       modo: modo ?? 'unico',
       sugerencias,
       sesionId: sesion?.id ?? null,
+      mensaje: duplicado
+        ? `El código ${principal} ya fue escaneado en este conteo. No se sumó otra unidad.`
+        : null,
+      codigosProducto,
+      maxCodigos: MAX_CODIGOS_POR_PRODUCTO,
     });
   } catch (error) {
     next(error);
