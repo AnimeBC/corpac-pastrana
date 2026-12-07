@@ -217,6 +217,23 @@ async function vincularCodigosAProducto(producto, codigos, modo) {
   if (!producto?.id || codigos.length === 0) return;
 
   for (const codigo of codigos) {
+    const clave = claveCodigo(codigo);
+
+    // Evita guardar dos variantes del mismo código (con o sin guiones).
+    const { rows: existentes } = await consultar(
+      `SELECT codigo, producto_id
+       FROM codigos
+       WHERE REGEXP_REPLACE(UPPER(codigo), '[^A-Z0-9]', '', 'g') = $1
+       LIMIT 1`,
+      [clave],
+    );
+
+    if (existentes.length > 0) {
+      // Si ya pertenece a este producto, no se duplica.
+      // Si pertenece a otro, la validación anterior ya debió bloquearlo.
+      continue;
+    }
+
     await consultar(
       `INSERT INTO codigos (codigo, producto_id, tipo, modo, origen)
        VALUES ($1, $2, $3, $4, 'vinculado')
