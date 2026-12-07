@@ -3558,7 +3558,9 @@ private fun codigoValido(codigo: CodigoLeido): Boolean {
     val limpio = claveCodigo(codigo.valor)
     return when {
         esEan13(limpio) -> gtinValido(limpio)
-        Regex("^\\d{15}$").matches(limpio) -> luhnValido(limpio)
+        // Los IMEI de 15 dígitos se dejan pasar para que el servidor
+        // devuelva el error de checksum y no se pierda la alerta.
+        Regex("^\\d{15}$").matches(limpio) -> true
         Regex("^\\d{12}$").matches(limpio) -> gtinValido(limpio)
         Regex("^\\d{8}$").matches(limpio) -> gtinValido(limpio)
         else -> limpio.isNotBlank()
