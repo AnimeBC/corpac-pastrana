@@ -9414,6 +9414,7 @@ private fun AdminShell(
                         usuariosAmbito = ambito
                         usuariosOrigen = "inicio"
                     },
+                    onDatosCambiados = { recarga += 1 },
                 )
 
                 "reportes" -> AdminReportesTiendas(
@@ -12622,6 +12623,7 @@ private fun AdminUsuarios(
     ambito: String?,
     recargaExterna: Int = 0,
     onCambiarAmbito: (String?) -> Unit,
+    onDatosCambiados: () -> Unit = {},
 ) {
     val alcance = rememberCoroutineScope()
     var usuarios by remember { mutableStateOf<List<UsuarioSesion>>(emptyList()) }
@@ -12739,6 +12741,7 @@ private fun AdminUsuarios(
                 formularioAbierto = false
                 usuarioEditando = null
                 recarga += 1
+                onDatosCambiados()
             } catch (fallo: Exception) {
                 errorFormulario = fallo.message ?: "No se pudo guardar el usuario."
             } finally {
@@ -13166,6 +13169,7 @@ private fun AdminUsuarios(
                                 ApiCliente.eliminarUsuario(usuario.id)
                                 usuarioEliminando = null
                                 recarga += 1
+                                onDatosCambiados()
                             } catch (fallo: Exception) {
                                 error = fallo.message ?: "No se pudo eliminar el usuario."
                             } finally {
