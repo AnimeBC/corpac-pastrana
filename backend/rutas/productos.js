@@ -945,13 +945,77 @@ router.delete('/:id', soloAdmin, async (req, res, next) => {
       return res.status(403).json({ error: 'No tienes acceso a ese producto.' });
     }
 
-    const { rows } = await consultar(
-      `DELETE FROM productos WHERE id = $1 RETURNING ${columnasProducto}`,
-      [req.params.id],
-    );
+    const resultado = await transaccion(async (cliente) => {
+      const { rows: codigosGuardados } = await cliente.query(
+        'SELECT codigo FROM codigos WHERE producto_id = $1',
+        [req.params.id],
+      );
+      const codigos = [...new Set([
+        actuales[0].codigo,
+        ...codigosGuardados.map((item) => item.codigo),
+      ].map((codigo) => String(codigo || '').trim().toLowerCase()).filter(Boolean))];
 
-    if (rows.length === 0) return res.status(404).json({ error: 'Producto no encontrado.' });
-    res.json({ mensaje: 'Producto eliminado.', producto: rows[0] });
+      const { rows: fotos } = await cliente.query(
+        `SELECT id, archivo
+         FROM fotos
+         WHERE producto_id = $1
+            OR LOWER(codigo) = ANY($2::text[])
+            OR EXISTS (
+              SELECT 1
+              FROM jsonb_array_elements_text(codigos) AS c(value)
+              WHERE LOWER(c.value) = ANY($2::text[])
+            )`,
+        [req.params.id, codigos],
+      );
+      const fotosIds = fotos.map((item) => item.id);
+
+      await cliente.query(
+        `DELETE FROM escaneos
+         WHERE producto_id = $1
+            OR LOWER(codigo) = ANY($2::text[])
+            OR EXISTS (
+              SELECT 1
+              FROM jsonb_array_elements_text(escaneos.codigos) AS c(value)
+              WHERE LOWER(c.value) = ANY($2::text[])
+            )`,
+        [req.params.id, codigos],
+      );
+
+      if (fotosIds.length > 0) {
+        await cliente.query(
+          'DELETE FROM fotos WHERE id = ANY($1::uuid[])',
+          [fotosIds],
+        );
+      }
+
+      const { rows } = await cliente.query(
+        `DELETE FROM productos WHERE id = $1 RETURNING ${columnasProducto}`,
+        [req.params.id],
+      );
+
+      if (rows.length === 0) return null;
+
+      return {
+        producto: rows[0],
+        imagenes: fotos.map((item) => item.archivo).filter(Boolean),
+      };
+    });
+
+    if (!resultado) return res.status(404).json({ error: 'Producto no encontrado.' });
+
+    for (const archivo of resultado.imagenes) {
+      try {
+        unlinkSync(join(carpetaSubidas, archivo));
+      } catch {
+        // El archivo ya no existe.
+      }
+    }
+
+    res.json({
+      mensaje: 'Producto eliminado con sus escaneos e imágenes.',
+      producto: resultado.producto,
+      imagenes: resultado.imagenes.length,
+    });
   } catch (error) {
     next(error);
   }

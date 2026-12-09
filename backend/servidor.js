@@ -43,6 +43,14 @@ app.get('/salud', (_req, res) => {
 
 app.use('/archivos', express.static(carpetaSubidas));
 
+// Los paneles administrativos deben reflejar de inmediato los borrados y
+// ediciones. No se cachean las respuestas de la API.
+app.use((_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  next();
+});
+
 app.use((req, res, next) => {
   if (!clave || req.path === '/salud') return next();
   if (req.get('x-api-key') === clave) return next();

@@ -932,7 +932,9 @@ object ApiCliente {
             requestMethod = metodo
             connectTimeout = 10_000
             readTimeout = 30_000
+            useCaches = false
             setRequestProperty("Accept", "application/json")
+            setRequestProperty("Cache-Control", "no-cache, no-store")
             setRequestProperty("x-api-key", API_KEY)
             token?.takeIf { it.isNotBlank() }?.let { valor ->
                 setRequestProperty("Authorization", "Bearer $valor")

@@ -5122,6 +5122,8 @@ private fun PantallaProductos(
     onVer: (String) -> Unit,
     onEditar: (String) -> Unit,
     onFoto: (String) -> Unit,
+    onEliminado: () -> Unit = {},
+    recargaExterna: Int = 0,
 ) {
     val alcance = rememberCoroutineScope()
     var productos by remember { mutableStateOf<List<Producto>>(emptyList()) }
@@ -5188,7 +5190,7 @@ private fun PantallaProductos(
         carpetaProductoId = null
     }
 
-    LaunchedEffect(categoria, ciudadFija, importacionId, soloNuevos, recarga, busqueda, orden, filtroStock, filtroCiudad) {
+    LaunchedEffect(categoria, ciudadFija, importacionId, soloNuevos, recarga, recargaExterna, busqueda, orden, filtroStock, filtroCiudad) {
         carpetaClave = null
         carpetaProductoId = null
         if (
@@ -5200,7 +5202,8 @@ private fun PantallaProductos(
             busqueda.isBlank() &&
             filtroCiudad.isBlank() &&
             filtroStock == "todos" &&
-            recarga == 0
+            recarga == 0 &&
+            recargaExterna == 0
         ) {
             productos = productosIniciales.orEmpty()
             hayMas = productos.size == tamanoPagina
@@ -5851,6 +5854,7 @@ private fun PantallaProductos(
                                 ApiCliente.eliminarProducto(producto.id)
                                 productos = productos.filterNot { item -> item.id == producto.id }
                                 eliminar = null
+                                onEliminado()
                             } catch (fallo: Exception) {
                                 error = fallo.message ?: "No se pudo eliminar el producto."
                                 eliminar = null
@@ -6552,6 +6556,7 @@ private fun PantallaDetalleProducto(
     onEditar: (String) -> Unit,
     onTomarFoto: (String) -> Unit,
     onEliminado: () -> Unit,
+    recargaExterna: Int = 0,
 ) {
     val alcance = rememberCoroutineScope()
     var idActual by remember(productoId) { mutableStateOf(productoId) }
@@ -6744,7 +6749,7 @@ private fun PantallaDetalleProducto(
         }
     }
 
-    LaunchedEffect(idActual, recarga) {
+    LaunchedEffect(idActual, recarga, recargaExterna) {
         cargando = true
         error = null
 
@@ -9256,7 +9261,18 @@ private fun AdminShell(
                         it.clave == mesAbierto
                     }
                     if (mes == null) {
-                        AdminVacio("No se encontró el mes.")
+                        val tienda = tiendas.firstOrNull {
+                            normalizarCiudadAdmin(it.ciudad) == normalizarCiudadAdmin(tiendaAbierta)
+                        }
+                        if (tienda != null) {
+                            AdminTiendaDetalle(
+                                importaciones = importaciones,
+                                ciudad = tienda.ciudad,
+                                onMes = { abrirMes(it) },
+                            )
+                        } else {
+                            AdminVacio("No se encontró el mes.")
+                        }
                     } else {
                         AdminMesExcel(
                             ciudad = tiendaAbierta.orEmpty(),
@@ -9275,6 +9291,7 @@ private fun AdminShell(
                                 )
                             },
                             onRecargar = { recarga += 1 },
+                            recargaExterna = recarga,
                         )
                     }
                 }
@@ -9282,6 +9299,7 @@ private fun AdminShell(
                 "excelOriginal" -> AdminExcelOriginal(
                     importacionId = excelOriginalId,
                     titulo = excelTitulo,
+                    recargaExterna = recarga,
                 )
 
                 "excelProductos" -> AdminExcelProductos(
@@ -9290,6 +9308,7 @@ private fun AdminShell(
                     soloNuevos = excelSoloNuevos,
                     titulo = excelTitulo,
                     onCategoria = { abrirCategoria(it) },
+                    recargaExterna = recarga,
                 )
 
                 "productos" -> {
@@ -9305,6 +9324,8 @@ private fun AdminShell(
                         onVer = { abrirDetalle(it) },
                         onEditar = { abrirEditar(it) },
                         onFoto = { abrirFoto(it) },
+                        onEliminado = { recarga += 1 },
+                        recargaExterna = recarga,
                     )
                 }
 
@@ -9318,6 +9339,7 @@ private fun AdminShell(
                         productoDetalle = null
                         recarga += 1
                     },
+                    recargaExterna = recarga,
                 )
 
                 "formulario" -> PantallaFormulario(
@@ -9419,6 +9441,7 @@ private fun AdminShell(
                     ciudad = reporteCiudad.orEmpty(),
                     importacionId = reporteImportacionId,
                     importaciones = importaciones,
+                    recargaExterna = recarga,
                 )
             }
         }
@@ -10419,6 +10442,7 @@ private fun AdminMesExcel(
     onExcelSubido: (ImportacionAdmin) -> Unit,
     onExcelNuevo: () -> Unit,
     onRecargar: () -> Unit,
+    recargaExterna: Int = 0,
 ) {
     val alcance = rememberCoroutineScope()
     var productosNuevos by remember { mutableStateOf<List<Producto>>(emptyList()) }
@@ -10429,7 +10453,7 @@ private fun AdminMesExcel(
     var eliminando by remember { mutableStateOf(false) }
     var errorEliminar by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(ciudad, mes.clave, recargaNuevos) {
+    LaunchedEffect(ciudad, mes.clave, recargaNuevos, recargaExterna) {
         cargandoNuevos = true
         productosNuevos = runCatching {
             ApiCliente.productos(ciudad = ciudad, soloNuevos = true)
@@ -11093,12 +11117,13 @@ private fun mesAdmin(creadoEn: String?): String {
 private fun AdminExcelOriginal(
     importacionId: String?,
     titulo: String,
+    recargaExterna: Int = 0,
 ) {
     var productos by remember { mutableStateOf<List<ProductoImportado>>(emptyList()) }
     var cargando by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(importacionId) {
+    LaunchedEffect(importacionId, recargaExterna) {
         cargando = true
         error = null
         try {
@@ -11268,12 +11293,13 @@ private fun AdminExcelProductos(
     soloNuevos: Boolean,
     titulo: String,
     onCategoria: (Seccion) -> Unit,
+    recargaExterna: Int = 0,
 ) {
     var productos by remember { mutableStateOf<List<Producto>>(emptyList()) }
     var cargando by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(ciudad, importacionId, soloNuevos) {
+    LaunchedEffect(ciudad, importacionId, soloNuevos, recargaExterna) {
         cargando = true
         error = null
         try {
@@ -12064,6 +12090,7 @@ private fun AdminReporteComparativo(
     ciudad: String,
     importacionId: String?,
     importaciones: List<ImportacionAdmin>,
+    recargaExterna: Int = 0,
 ) {
     var original by remember { mutableStateOf<List<ProductoImportado>>(emptyList()) }
     var nuevos by remember { mutableStateOf<List<Producto>>(emptyList()) }
@@ -12072,7 +12099,7 @@ private fun AdminReporteComparativo(
 
     val importacion = importaciones.firstOrNull { it.id == importacionId }
 
-    LaunchedEffect(importacionId, ciudad) {
+    LaunchedEffect(importacionId, ciudad, recargaExterna) {
         cargando = true
         error = null
         try {
