@@ -214,8 +214,10 @@ import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import org.json.JSONObject
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -252,6 +254,11 @@ enum class Seccion(
 
 private fun seccionPorNombre(nombre: String, respaldo: Seccion): Seccion {
     return Seccion.entries.firstOrNull { it.name == nombre } ?: respaldo
+}
+
+// Evita lanzar acciones sobre una pantalla que ya salió de composición.
+private fun CoroutineScope.lanzarSiActivo(block: suspend CoroutineScope.() -> Unit) {
+    if (isActive) launch(block = block)
 }
 
 /**
@@ -354,7 +361,7 @@ fun AppShell(
     val seccionActual = seccionPorNombre(seccionGuardada, Seccion.CELULARES)
 
     fun cerrarCajon() {
-        alcance.launch { estadoCajon.close() }
+        alcance.lanzarSiActivo { estadoCajon.close() }
     }
 
     fun abrirCarga() {
@@ -575,7 +582,7 @@ fun AppShell(
                         usuario.ciudad?.takeIf { it.isNotBlank() } ?: "Sin tienda asignada"
                     },
                     esAdmin = esAdmin,
-                    onAbrirCajon = { alcance.launch { estadoCajon.open() } },
+                    onAbrirCajon = { alcance.lanzarSiActivo { estadoCajon.open() } },
                     onVolver = if (enImportar || enFoto || enFotoProducto || enFormulario || enCarga || enDetalle || enUsuarios) {
                         {
                             volverAtras()
@@ -1694,7 +1701,7 @@ private fun ContenidoCamaraProducto(productoId: String?) {
         subiendoProducto = true
         error = null
 
-        alcance.launch {
+        alcance.lanzarSiActivo {
             try {
                 val codigoDetectado = codigosPendientes
                     .map { codigo -> codigo.valor }
@@ -2050,7 +2057,7 @@ private fun ContenidoCamara(categoria: Seccion, ciudad: String, esAdmin: Boolean
         val principal = leidos.firstOrNull() ?: return
         errorComparacion = null
         mensajeConteo = null
-        alcance.launch {
+        alcance.lanzarSiActivo {
             try {
                 resultado = ApiCliente.compararEscaneo(
                     codigo = principal.valor,
@@ -2123,7 +2130,7 @@ private fun ContenidoCamara(categoria: Seccion, ciudad: String, esAdmin: Boolean
         erroresEscaneo = emptyList()
         mostrarAlertas = false
 
-        alcance.launch {
+        alcance.lanzarSiActivo {
             try {
                 // La categoría se decide por el código de la foto: chip, celular
                 // o accesorio/bien. Así no queda pegado a la sección anterior.
@@ -2201,7 +2208,7 @@ private fun ContenidoCamara(categoria: Seccion, ciudad: String, esAdmin: Boolean
             return
         }
 
-        alcance.launch {
+        alcance.lanzarSiActivo {
             try {
                 resumen = ApiCliente.resumenSesion(id)
                 mostrarResumen = true
@@ -2235,7 +2242,7 @@ private fun ContenidoCamara(categoria: Seccion, ciudad: String, esAdmin: Boolean
         mensajeConteo = null
         sesion = null
 
-        alcance.launch {
+        alcance.lanzarSiActivo {
             try {
                 sesion = ApiCliente.iniciarSesionEscaneo(categoria.titulo)
                 mensajeConteo = "Conteo nuevo iniciado."
@@ -2250,7 +2257,7 @@ private fun ContenidoCamara(categoria: Seccion, ciudad: String, esAdmin: Boolean
         if (productosCategoria.isNotEmpty() || cargandoProductos) return
 
         cargandoProductos = true
-        alcance.launch {
+        alcance.lanzarSiActivo {
             try {
                 productosCategoria = ApiCliente.productos(
                     categoria = categoria.titulo,
@@ -2266,7 +2273,7 @@ private fun ContenidoCamara(categoria: Seccion, ciudad: String, esAdmin: Boolean
 
     fun vincularCon(producto: Producto) {
         val actual = resultado ?: return
-        alcance.launch {
+        alcance.lanzarSiActivo {
             try {
                 ApiCliente.vincularCodigo(actual.codigo, producto.id)
                 mostrarVincular = false
@@ -2279,7 +2286,7 @@ private fun ContenidoCamara(categoria: Seccion, ciudad: String, esAdmin: Boolean
 
     fun agregarCon(base: Producto) {
         val actual = resultado ?: return
-        alcance.launch {
+        alcance.lanzarSiActivo {
             try {
                 ApiCliente.agregarEscaneado(
                     codigo = actual.codigo,
@@ -2297,7 +2304,7 @@ private fun ContenidoCamara(categoria: Seccion, ciudad: String, esAdmin: Boolean
 
     fun deshacer() {
         val id = resultado?.id ?: return
-        alcance.launch {
+        alcance.lanzarSiActivo {
             try {
                 ApiCliente.deshacerEscaneo(id)
                 resultado = null
@@ -2310,7 +2317,7 @@ private fun ContenidoCamara(categoria: Seccion, ciudad: String, esAdmin: Boolean
     }
 
     fun ajustarStock(producto: Producto, cantidad: Int) {
-        alcance.launch {
+        alcance.lanzarSiActivo {
             try {
                 ApiCliente.ajustarStock(producto.id, cantidad)
                 ajustePendiente = null
@@ -4715,7 +4722,7 @@ private fun PantallaCarpetaUnidades(
     var errorCodigo by remember { mutableStateOf<String?>(null) }
 
     fun recargar() {
-        alcance.launch {
+        alcance.lanzarSiActivo {
             try {
                 producto = ApiCliente.producto(productoId)
                 fotos = ApiCliente.fotosProducto(productoId)
@@ -4923,7 +4930,7 @@ private fun PantallaCarpetaUnidades(
                         }
                         guardando = true
                         errorCodigo = null
-                        alcance.launch {
+                        alcance.lanzarSiActivo {
                             try {
                                 producto = ApiCliente.actualizarCodigoDeProducto(
                                     productoId,
@@ -4973,7 +4980,7 @@ private fun PantallaCarpetaUnidades(
                         val codigo = codigoEliminando ?: return@TextButton
                         guardando = true
                         errorCodigo = null
-                        alcance.launch {
+                        alcance.lanzarSiActivo {
                             try {
                                 ApiCliente.eliminarCodigoDeProducto(productoId, codigo)
                                 codigoEliminando = null
@@ -5252,7 +5259,7 @@ private fun PantallaProductos(
 
         val actual = generacion
         cargandoMas = true
-        alcance.launch {
+        alcance.lanzarSiActivo {
             try {
                 val nuevos = ApiCliente.productos(
                     categoria = categoria.titulo,
@@ -5849,7 +5856,7 @@ private fun PantallaProductos(
                 OutlinedButton(
                     onClick = {
                         eliminando = true
-                        alcance.launch {
+                        alcance.lanzarSiActivo {
                             try {
                                 ApiCliente.eliminarProducto(producto.id)
                                 productos = productos.filterNot { item -> item.id == producto.id }
@@ -6012,7 +6019,7 @@ private fun PantallaUsuarios(
         creando = true
         mensaje = null
 
-        alcance.launch {
+        alcance.lanzarSiActivo {
             try {
                 ApiCliente.crearUsuario(
                     email = correo,
@@ -6035,7 +6042,7 @@ private fun PantallaUsuarios(
     }
 
     fun cambiarEstado(usuario: UsuarioSesion) {
-        alcance.launch {
+        alcance.lanzarSiActivo {
             try {
                 ApiCliente.actualizarUsuario(
                     id = usuario.id,
@@ -6587,7 +6594,7 @@ private fun PantallaDetalleProducto(
 
     fun subirFotoSeleccionada(uri: Uri) {
         val actual = producto ?: return
-        alcance.launch {
+        alcance.lanzarSiActivo {
             subiendoFoto = true
             mensajeFoto = null
             try {
@@ -6617,7 +6624,7 @@ private fun PantallaDetalleProducto(
                         } ?: valores.firstOrNull()
 
                         if (detectado != null && detectado != actual.codigo) {
-                            alcance.launch {
+                            alcance.lanzarSiActivo {
                                 try {
                                     if (actual.codigos.size > 1) {
                                         // Este celular ya tiene varios IMEI: el
@@ -6666,7 +6673,7 @@ private fun PantallaDetalleProducto(
 
         guardandoCodigo = true
         errorCodigo = null
-        alcance.launch {
+        alcance.lanzarSiActivo {
             try {
                 producto = ApiCliente.actualizarCodigoDeProducto(
                     productoId = actual.id,
@@ -6690,7 +6697,7 @@ private fun PantallaDetalleProducto(
 
         guardandoCodigo = true
         errorCodigo = null
-        alcance.launch {
+        alcance.lanzarSiActivo {
             try {
                 ApiCliente.eliminarCodigoDeProducto(actual.id, codigo)
                 producto = ApiCliente.producto(actual.id)
@@ -7493,7 +7500,7 @@ private fun PantallaDetalleProducto(
                 OutlinedButton(
                     onClick = {
                         eliminando = true
-                        alcance.launch {
+                        alcance.lanzarSiActivo {
                             try {
                                 ApiCliente.eliminarProducto(actual.id)
                                 mostrarEliminar = false
@@ -7697,7 +7704,7 @@ private fun PantallaFormulario(
             atributos = atributos.toMap(),
         )
 
-        alcance.launch {
+        alcance.lanzarSiActivo {
             try {
                 val guardado = if (productoId == null) {
                     ApiCliente.crearProducto(datos)
@@ -8458,7 +8465,7 @@ private fun PantallaImportar(
 
                         subiendo = true
                         errorSubida = null
-                        alcance.launch {
+                        alcance.lanzarSiActivo {
                             try {
                                 resultadoImportacion = ApiCliente.importarExcel(
                                     contexto = contexto,
@@ -8888,6 +8895,7 @@ private fun AdminShell(
     var error by remember { mutableStateOf<String?>(null) }
     var recarga by remember { mutableStateOf(0) }
     var recargaUsuarios by remember { mutableStateOf(0) }
+    var ultimoRefresco by remember { mutableStateOf(0L) }
 
     var pantalla by rememberSaveable { mutableStateOf("inicio") }
     var tiendaAbierta by rememberSaveable { mutableStateOf<String?>(null) }
@@ -9151,38 +9159,38 @@ private fun AdminShell(
                 pantalla = pantalla,
                 onInicio = {
                     pantalla = "inicio"
-                    alcance.launch { estadoCajon.close() }
+                    alcance.lanzarSiActivo { estadoCajon.close() }
                 },
                 onTiendas = {
                     pantalla = "tiendas"
-                    alcance.launch { estadoCajon.close() }
+                    alcance.lanzarSiActivo { estadoCajon.close() }
                 },
                 onExcel = {
                     pantalla = "excel"
-                    alcance.launch { estadoCajon.close() }
+                    alcance.lanzarSiActivo { estadoCajon.close() }
                 },
                 onUsuarios = {
                     usuariosAmbito = null
                     usuariosOrigen = "inicio"
                     pantalla = "usuarios"
-                    alcance.launch { estadoCajon.close() }
+                    alcance.lanzarSiActivo { estadoCajon.close() }
                 },
                 onReportes = {
                     reporteCiudad = null
                     reporteMesClave = null
                     reporteImportacionId = null
                     pantalla = "reportes"
-                    alcance.launch { estadoCajon.close() }
+                    alcance.lanzarSiActivo { estadoCajon.close() }
                 },
                 onImportar = {
-                    alcance.launch { estadoCajon.close() }
+                    alcance.lanzarSiActivo { estadoCajon.close() }
                     abrirSubirExcel("inicio")
                 },
                 onSalir = {
-                    alcance.launch { estadoCajon.close() }
+                    alcance.lanzarSiActivo { estadoCajon.close() }
                     onSalir()
                 },
-                onCerrar = { alcance.launch { estadoCajon.close() } },
+                onCerrar = { alcance.lanzarSiActivo { estadoCajon.close() } },
             )
         },
     ) {
@@ -9192,10 +9200,15 @@ private fun AdminShell(
             Column {
                 CabeceraAdmin(
                     onVolver = if (puedeVolver) ({ volver() }) else null,
-                    onAbrirCajon = { alcance.launch { estadoCajon.open() } },
+                    onAbrirCajon = { alcance.lanzarSiActivo { estadoCajon.open() } },
                     onRefrescar = {
-                        recarga += 1
-                        recargaUsuarios += 1
+                        val ahora = System.currentTimeMillis()
+                        // Evita relanzar todas las pantallas por toques repetidos.
+                        if (ahora - ultimoRefresco >= 800) {
+                            ultimoRefresco = ahora
+                            recarga += 1
+                            recargaUsuarios += 1
+                        }
                     },
                     onSalir = onSalir,
                 )
@@ -10544,7 +10557,7 @@ private fun AdminMesExcel(
                     onClick = {
                         eliminando = true
                         errorEliminar = null
-                        alcance.launch {
+                        alcance.lanzarSiActivo {
                             try {
                                 ApiCliente.eliminarImportacion(importacion.id)
                                 eliminarSubido = null
@@ -10588,7 +10601,7 @@ private fun AdminMesExcel(
                     onClick = {
                         eliminando = true
                         errorEliminar = null
-                        alcance.launch {
+                        alcance.lanzarSiActivo {
                             try {
                                 ApiCliente.eliminarNuevoTienda(ciudad)
                                 eliminarNuevo = false
@@ -10884,7 +10897,7 @@ private fun BotonDescargarExcel(
                 mensaje = "Generando el Excel..."
                 uriGuardada = null
 
-                alcance.launch {
+                alcance.lanzarSiActivo {
                     try {
                         val contenido = when {
                             usarComparativo -> ApiCliente.descargarReporteComparativo(
@@ -11750,7 +11763,7 @@ private fun AdminImportacionDetalle(
                     onClick = {
                         eliminando = true
                         error = null
-                        alcance.launch {
+                        alcance.lanzarSiActivo {
                             try {
                                 ApiCliente.eliminarImportacion(importacion.id)
                                 confirmar = false
@@ -12716,7 +12729,7 @@ private fun AdminUsuarios(
         guardando = true
         errorFormulario = null
 
-        alcance.launch {
+        alcance.lanzarSiActivo {
             try {
                 val actual = usuarioEditando
                 if (actual == null) {
@@ -13164,7 +13177,7 @@ private fun AdminUsuarios(
                     onClick = {
                         eliminando = true
                         error = null
-                        alcance.launch {
+                        alcance.lanzarSiActivo {
                             try {
                                 ApiCliente.eliminarUsuario(usuario.id)
                                 usuarioEliminando = null
